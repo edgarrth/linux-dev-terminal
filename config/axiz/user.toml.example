@@ -1,0 +1,21 @@
+# Override local de settings.toml. Se conservan los valores por defecto para las
+# claves omitidas. El instalador no reemplaza el archivo axiz/user.toml.
+# true: mostrar el banner; false: omitirlo en Home.
+banner = true
+# true: información del sistema en Home; false: omitirla.
+system_info = true
+# true: mostrar accesos a workspaces; false: ocultar la lista.
+shortcuts = true
+# true: registrar Alt+0..8 y Alt+M en Zsh; false: no registrar esos widgets.
+hotkeys = true
+# true: integración de historial local Atuin si está disponible; false: fzf.
+atuin = true
+# true: habilitar hook direnv si existe (requiere direnv allow por proyecto);
+# false: no habilitar el hook gestionado.
+direnv = false
+# Expresión regular Python (o el patrón (?!) si se desea desactivar la heurística
+# local; se recomienda conservar el patrón). Se aplica al indicador del prompt;
+# los inspectores mantienen su propia comprobación de nombres de producción.
+production_pattern = '(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
+# Par [inicio, fin_exclusivo] de columnas rojas del banner: 0 <= inicio < fin <= 44.
+red_columns = [26, 33]

@@ -1,0 +1,106 @@
+# Perfiles de laboratorio. Se copia a axiz/connections.toml en la configuración
+# instalada y se ajustan los hosts, nombres y permisos. No se guardan contraseñas.
+# Las claves de cada sección son nombres libres y únicos. environment es una
+# etiqueta descriptiva: LOCAL, DEV, QA, PROD u otra definida por el equipo.
+# La etiqueta no modifica los permisos. PROD/prd/production generan advertencias.
+
+[database.postgres-local]
+# engine: postgres | mysql | mongo | redis. host: DNS o IP sin URI.
+# port: 1..65535; por defecto 5432/3306/27017/6379 según motor.
+# database: nombre de BD; para Redis, índice lógico como cadena ("0", "1", ...).
+# user: identidad del motor; en Redis puede omitirse si se usa la identidad default.
+# tls: true (por defecto, obligatorio fuera de loopback) | false (solo loopback).
+# ca: ruta absoluta a CA de confianza; opcional para PostgreSQL/MongoDB,
+# obligatoria para MySQL/Redis con tls=true. No se desactiva la verificación TLS.
+engine = "postgres"
+environment = "LOCAL"
+host = "127.0.0.1"
+port = 5432
+database = "payments"
+user = "reader"
+tls = false
+# ca = "/home/usuario/.config/certs/postgres-ca.pem"
+
+[database.mysql-dev]
+engine = "mysql"
+environment = "DEV"
+host = "mysql.dev.example.org"
+port = 3306
+database = "merchants"
+user = "reader"
+tls = true
+ca = "/home/usuario/.config/certs/mysql-ca.pem"
+# harlequin_profile: nombre de un perfil nativo existente en Harlequin (opcional).
+# Si se omite, se usa mysql/mariadb. El perfil nativo debe aplicar su propio TLS.
+# harlequin_profile = "merchants-dev"
+
+[database.mongo-local]
+engine = "mongo"
+environment = "LOCAL"
+host = "127.0.0.1"
+port = 27017
+database = "events"
+user = "reader"
+# auth_db: base donde se autentica el usuario; por defecto admin.
+auth_db = "admin"
+tls = false
+# ca = "/home/usuario/.config/certs/mongo-ca.pem"
+
+[database.redis-local]
+engine = "redis"
+environment = "LOCAL"
+host = "127.0.0.1"
+port = 6379
+database = "0"
+user = "reader"
+tls = false
+# auth: true (solicitar contraseña, por defecto) | false (sin contraseña).
+# Solo se usa false si el servidor de laboratorio no requiere autenticación.
+auth = true
+# ca = "/home/usuario/.config/certs/redis-ca.pem"
+
+[model.ollama-local]
+# engine: ollama | vllm | openai (API compatible, no implica proveedor OpenAI).
+# url: base sin credenciales, query ni fragmento; HTTPS remoto, HTTP en loopback.
+# token_env: nombre de una variable de entorno, opcional; nunca el valor del token.
+engine = "ollama"
+url = "http://127.0.0.1:11434"
+environment = "LOCAL"
+
+[model.vllm-local]
+engine = "vllm"
+url = "http://127.0.0.1:8000"
+environment = "LOCAL"
+
+[model.vllm-dev]
+engine = "vllm"
+url = "https://inference.dev.example.org"
+environment = "DEV"
+token_env = "AXIZ_VLLM_TOKEN"
+
+[model.compatible-dev]
+engine = "openai"
+url = "https://models.dev.example.org"
+environment = "DEV"
+token_env = "AXIZ_MODEL_TOKEN"
+
+[kafka.events-dev]
+# brokers: bootstrap servers host:port separados por comas.
+# config_file: archivo nativo kcat/librdkafka (opcional; admite ~) con TLS/SASL.
+# Los secretos se gestionan fuera del repositorio, con permisos 600.
+environment = "DEV"
+brokers = "kafka.dev.example.org:9093"
+config_file = "~/.config/kcat/dev.conf"
+
+# jobs.agents | jobs.evals | jobs.training: grupos reconocidos en el layout IA.
+# Cada nombre es libre. argv: lista no vacía de argumentos literales, sin shell.
+# Se ejecutan desde el proyecto seleccionado tras confirmación. Se adaptan a los
+# scripts y entornos existentes; no se crean estos archivos ni se lanzan al abrir.
+[jobs.agents.run]
+argv = ["conda", "run", "--no-capture-output", "-n", "credit-agent", "python", "main.py"]
+
+[jobs.evals.promptfoo]
+argv = ["promptfoo", "eval", "-c", "promptfooconfig.yaml"]
+
+[jobs.training.train]
+argv = ["conda", "run", "--no-capture-output", "-n", "credit-agent", "python", "train.py"]

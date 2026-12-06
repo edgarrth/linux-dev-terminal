@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +33,28 @@ class DeveloperTests(unittest.TestCase):
 
     def override(self, value):
         (self.cfg / 'developer.local.json').write_text(json.dumps(value))
+
+    def test_developer_example_loads_as_override(self):
+        example = ROOT / 'config/axiz/developer.local.json.example'
+        (self.cfg / 'developer.local.json').write_bytes(example.read_bytes())
+        data = dev.config()
+        self.assertEqual(data['agents']['codex']['command'][0], 'codex')
+        self.assertEqual(data['projects']['~/projects/credit-agent']['conda'], 'credit-agent')
+        self.assertTrue({'java', 'angular', 'python', 'yaml'} <= set(data['languages']))
+        self.assertEqual(dev.editor_options(self.path)['indent'], 4)
+
+    def test_connection_and_user_examples_are_valid_toml(self):
+        root = ROOT / 'config/axiz'
+        conn = tomllib.loads((root / 'connections.toml.example').read_text())
+        self.assertEqual({p['engine'] for p in conn['database'].values()},
+                         {'postgres', 'mysql', 'mongo', 'redis'})
+        self.assertEqual({p['engine'] for p in conn['model'].values()},
+                         {'vllm', 'ollama', 'openai'})
+        self.assertEqual(set(conn['jobs']), {'agents', 'evals', 'training'})
+        self.assertTrue(all('password' not in p for p in conn['database'].values()))
+        settings = tomllib.loads((root / 'settings.toml').read_text())
+        example = tomllib.loads((root / 'user.toml.example').read_text())
+        self.assertEqual(example, settings)
 
     def test_profiles_combine_and_language_removal(self):
         project = self.path / 'project'; project.mkdir()

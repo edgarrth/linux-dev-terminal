@@ -36,3 +36,5 @@ config/axiz/developer.local.json
 **/.mcp.json
 **/.worktrees/
 *.swp
+
+!.env.example
