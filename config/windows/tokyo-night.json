@@ -1,0 +1,23 @@
+{
+  "name": "Tokyo Night (Axiz Dev)",
+  "cursorColor": "#F5E0DC",
+  "selectionBackground": "#565f89",
+  "background": "#1a1b26",
+  "foreground": "#c0caf5",
+  "black": "#3b4261",
+  "red": "#f7768e",
+  "green": "#9ece6a",
+  "yellow": "#e0af68",
+  "blue": "#7aa2f7",
+  "purple": "#F5C2E7",
+  "cyan": "#73daca",
+  "white": "#BAC2DE",
+  "brightBlack": "#565f89",
+  "brightRed": "#f7768e",
+  "brightGreen": "#9ece6a",
+  "brightYellow": "#e0af68",
+  "brightBlue": "#7aa2f7",
+  "brightPurple": "#F5C2E7",
+  "brightCyan": "#73daca",
+  "brightWhite": "#A6ADC8"
+}

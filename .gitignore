@@ -5,3 +5,7 @@ __pycache__/
 *.log
 .env
 .DS_Store
+
+# Personal overrides (never publish or bundle)
+config/axiz/user.toml
+config/axiz/theme

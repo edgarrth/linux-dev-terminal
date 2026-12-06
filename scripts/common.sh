@@ -42,6 +42,10 @@ verify_environment() {
   for ft_path in "$ft_config_root" "$ft_state_root" "$ft_data_root"; do
     [[ "$ft_path" == /* ]] || die 'Las rutas XDG deben ser absolutas.'
   done
+  # Preserve any unrelated command named axiz.
+  if [[ -L "$HOME/.local/bin/axiz" ]] || { [[ -e "$HOME/.local/bin/axiz" ]] && ! grep -Fqx '# Managed by axiz-dev-terminal' "$HOME/.local/bin/axiz"; }; then
+    die 'Ya existe ~/.local/bin/axiz ajeno al instalador. Respalda o renombra ese archivo antes de continuar.'
+  fi
   FT_CONFIG="$ft_config_root/fedora-dev-terminal"
   FT_STATE="$ft_state_root/fedora-dev-terminal"
   FT_FONTS="$ft_data_root/fonts/fedora-dev-terminal"

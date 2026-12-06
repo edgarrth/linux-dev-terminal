@@ -1,0 +1,23 @@
+{
+  "name": "Axiz Dark (Axiz Dev)",
+  "cursorColor": "#F5E0DC",
+  "selectionBackground": "#505e78",
+  "background": "#121722",
+  "foreground": "#e1e6f0",
+  "black": "#384258",
+  "red": "#ff6474",
+  "green": "#8fd6a8",
+  "yellow": "#f4cd8c",
+  "blue": "#89b4fa",
+  "purple": "#F5C2E7",
+  "cyan": "#94E2D5",
+  "white": "#BAC2DE",
+  "brightBlack": "#505e78",
+  "brightRed": "#ff6474",
+  "brightGreen": "#8fd6a8",
+  "brightYellow": "#f4cd8c",
+  "brightBlue": "#89b4fa",
+  "brightPurple": "#F5C2E7",
+  "brightCyan": "#94E2D5",
+  "brightWhite": "#A6ADC8"
+}

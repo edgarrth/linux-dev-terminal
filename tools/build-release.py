@@ -15,10 +15,11 @@ OUT = ROOT / 'dist'
 
 def build():
     files = [ROOT / 'install.sh', ROOT / 'uninstall.sh', ROOT / 'VERSION',
-             ROOT / 'LICENSE', ROOT / 'THIRD_PARTY.md']
-    for folder in ('scripts', 'config'):
+             ROOT / 'LICENSE', ROOT / 'THIRD_PARTY.md', ROOT / 'BRANDING.md']
+    for folder in ('scripts', 'config', 'bin', 'layouts', 'themes'):
         files += [p for p in (ROOT / folder).rglob('*') if p.is_file()
-                  and '__pycache__' not in p.parts and p.suffix != '.pyc']
+                  and '__pycache__' not in p.parts and p.suffix != '.pyc'
+                  and p.relative_to(ROOT).as_posix() not in ('config/axiz/user.toml', 'config/axiz/theme')]
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode='w', format=tarfile.USTAR_FORMAT) as archive:
         for path in sorted(files):
@@ -32,8 +33,8 @@ def build():
     payload = '\n'.join(textwrap.wrap(base64.b64encode(compressed).decode('ascii'), width=76))
     sha = hashlib.sha256(compressed).hexdigest()
     prefix = '''#!/usr/bin/env bash
-# Fedora WSL Dev Terminal - generated release {version} (do not edit).
-# Sources: scripts/, config/, install.sh, uninstall.sh. MIT license.
+# Axiz Dev Terminal - generated release {version} (do not edit).
+# Sources: scripts/, config/, bin/, themes/, layouts/, install.sh, uninstall.sh. MIT license.
 set -Eeuo pipefail
 umask 077
 bundle_dir=$(mktemp -d)
@@ -52,7 +53,7 @@ else
 fi
 '''.format(sha=sha)
     OUT.mkdir(exist_ok=True)
-    output = OUT / f'fedora-wsl-dev-terminal-v{VERSION}.sh'
+    output = OUT / f'axiz-dev-terminal-v{VERSION}.sh'
     output.write_text(prefix + payload + suffix, encoding='utf-8', newline='\n')
     output.chmod(0o755)
     (OUT / (output.name + '.sha256')).write_text(f'{hashlib.sha256(output.read_bytes()).hexdigest()}  {output.name}\n')

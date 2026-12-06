@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Real tmux, no cloud calls. Run only where zsh and tmux are installed.
+set -Eeuo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+if ! command -v tmux >/dev/null || [[ ! -x /usr/bin/zsh ]]; then
+  echo 'AVISO: prueba tmux real omitida; requiere tmux y zsh.'
+  exit 0
+fi
+export AXIZ_TMUX_SOCKET="axiz-ci-$$"
+export TERM=xterm-256color
+export COLUMNS=180 LINES=65
+unset TMUX || true
+work=$(mktemp -d)
+trap 'tmux -L "$AXIZ_TMUX_SOCKET" kill-server 2>/dev/null || true; rm -rf "$work"' EXIT
+export HOME="$work/home"
+mkdir -p "$HOME" "$work/project with spaces"
+# Fake all TUIs: keep panes alive, without invoking external tools or APIs.
+mkdir "$work/fakebin"
+for tool in lazygit btop yazi nvim k9s lazydocker; do
+  printf '#!/bin/sh\nexec sleep 120\n' > "$work/fakebin/$tool"
+  chmod +x "$work/fakebin/$tool"
+done
+export PATH="$work/fakebin:$PATH"
+python3 bin/axiz workspace "$work/project with spaces" --detached
+name=$(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions -F '#S')
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:workspace" | wc -l) -eq 4 ]]
+python3 bin/axiz workspace "$work/project with spaces" --detached
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions | wc -l) -eq 1 ]]
+export COLUMNS=80 LINES=24
+python3 bin/axiz cloud "$work/project with spaces" --detached
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-windows -t "$(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions -F '#S' | grep '^axiz-cloud-')" | wc -l) -ge 3 ]]
+echo 'Smoke tmux real: layout amplio, fallback compacto y reutilización OK.'

@@ -15,13 +15,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Install validation tools
-        run: sudo apt-get update && sudo apt-get install -y zsh shellcheck shfmt bats
+        run: sudo apt-get update && sudo apt-get install -y zsh shellcheck shfmt bats tmux
       - name: Lint Bash (errors) and parse with shfmt
         run: |
           shellcheck -x --severity=error install.sh uninstall.sh tests/validate.sh
-          for file in install.sh uninstall.sh scripts/*.sh tests/validate.sh; do shfmt -ln bash "$file" > /dev/null; done
+          for file in install.sh uninstall.sh scripts/*.sh tests/*.sh; do shfmt -ln bash "$file" > /dev/null; done
       - name: Offline tests, Zsh syntax and reproducible build
-        run: bash tests/validate.sh
+        run: |
+          bash tests/validate.sh
+          bash tests/tmux-smoke.sh
   fedora:
     runs-on: ubuntu-latest
     steps:
@@ -31,7 +33,7 @@ jobs:
       - name: Check DNF package availability, integration files and Starship prompt in Fedora 44
         run: |
           docker run --rm -v "$PWD:/source:ro" fedora:44 bash -euc '
-            dnf install -y zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zoxide ripgrep fd-find git python3 tar gzip xz fontconfig ca-certificates shadow-utils /usr/bin/curl
+            dnf install -y zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zoxide ripgrep fd-find git python3 tar gzip xz fontconfig ca-certificates shadow-utils /usr/bin/curl fastfetch tmux btop atuin direnv
             cp -a /source /tmp/repo && cd /tmp/repo
             bash tests/validate.sh
             test -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
@@ -45,6 +47,12 @@ jobs:
             source scripts/prompt.sh
             install_starship
             validate_prompt
+            for config in themes/*/starship.toml; do
+              STARSHIP_CONFIG="$PWD/$config" starship prompt --status 1 >/dev/null
+            done
+            fastfetch --config config/fastfetch/config.json >/dev/null
+            atuin init zsh --disable-up-arrow >/dev/null
+            bash tests/tmux-smoke.sh
           '
   powershell:
     runs-on: windows-latest

@@ -2,7 +2,7 @@
 configure_shell() {
 info 'Configurando Zsh, historial, completado, alias y prompt...'
 python3 "$FT_ROOT/scripts/configure_linux.py" --config-dir "$FT_CONFIG" \
-  --backup-dir "$FT_BACKUP" --resources-dir "$FT_ROOT/config" > "$FT_BACKUP/linux-result.json"
+  --backup-dir "$FT_BACKUP" --resources-dir "$FT_ROOT/config" --extra-bins "$FT_TEMP/extra-bins" > "$FT_BACKUP/linux-result.json"
 ft_zshrc=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["zshrc"])' "$FT_BACKUP/linux-result.json")
 printf 'Configuracion cargada desde: %s\n' "$ft_zshrc"
 

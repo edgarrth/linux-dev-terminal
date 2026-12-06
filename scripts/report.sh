@@ -5,7 +5,7 @@ printf -v ft_font_arg '%q' "$FT_FONTS"
 printf -v ft_old_shell_arg '%q' "$ft_previous_shell"
 printf -v ft_user_arg '%q' "$ft_user"
 cat > "$FT_BACKUP/LEEME.txt" <<END_REPORT
-FEDORA DEV TERMINAL $FT_VERSION
+AXIZ DEV TERMINAL $FT_VERSION
 Usuario: $ft_user
 Distribucion WSL: $ft_distro
 Configuracion Zsh: $ft_zshrc
@@ -17,13 +17,15 @@ Windows Terminal: $FT_WINDOWS_STATUS
 Fuente: $FT_FONT_STATUS
 
 USO
-1. Abre Windows Terminal y selecciona Fedora Dev ($ft_distro).
+1. Abre Windows Terminal y selecciona Axiz Dev ($ft_distro).
 2. Si la fuente no aparece, cierra la app al terminar tus sesiones y vuelve a abrirla.
 3. Desde una sesion Fedora existente, puedes iniciar Zsh con: zsh
 4. ll / la / lt muestran archivos; bat archivo muestra codigo.
-5. Ctrl+R busca historial, Ctrl+T busca archivos, Alt+C busca carpetas.
+5. Ctrl+R busca historial (Atuin si está activo; si no, fzf), Ctrl+T busca archivos, Alt+C busca carpetas.
 6. Tras visitar un directorio, z parte-del-nombre vuelve a el; zi es interactivo.
-7. La rama Git aparece dentro de un repositorio. El entorno virtual y los
+7. axiz workspace / axiz dev / axiz cloud / axiz ops abre un workspace tmux.
+   axiz doctor diagnostica los paquetes y axiz theme permite elegir temas.
+8. La rama Git aparece dentro de un repositorio. El entorno virtual y los
    lenguajes aparecen cuando corresponda. No se crean datos de ejemplo.
 
 WINDOWS MANUAL (solo si la automatizacion no se completo)
@@ -48,7 +50,7 @@ Para dejar de cargar esta configuracion, elimina exclusivamente el bloque
 entre # >>> fedora-dev-terminal >>> y # <<< fedora-dev-terminal <<< de $ft_zshrc.
 Para volver a la shell anterior, ejecuta como usuario normal:
   sudo usermod --shell $ft_old_shell_arg -- $ft_user_arg
-El perfil Fedora Dev sigue abriendo Zsh; para retirarlo usa la ruta fragment_path
+El perfil Axiz Dev sigue abriendo Zsh; para retirarlo usa la ruta fragment_path
 de windows-bridge-result.json. No elimines otros perfiles ni toda la carpeta.
 La fuente Windows, si se instalo, se administra en Configuracion > Fuentes.
 
@@ -59,13 +61,13 @@ $(fzf --version)
 END_REPORT
 
 info 'Instalacion terminada. Resumen:'
-printf '  Fedora: Zsh + plugins + Starship + eza + bat + fzf + zoxide + rg + fd\n'
+printf '  Fedora: Zsh + plugins + Starship + eza + bat + fzf + zoxide + rg + fd + fastfetch + tmux + btop\n'
 printf '  Shell: %s\n' "$FT_SHELL_STATUS"
 printf '  Windows Terminal: %s\n' "$FT_WINDOWS_STATUS"
 printf '  Fuente: %s\n' "$FT_FONT_STATUS"
 printf '  Configuracion: %s\n' "$FT_CONFIG"
 printf '  Respaldos e instrucciones: %s\n' "$FT_BACKUP"
-printf '\nAbre el perfil "Fedora Dev (%s)" en Windows Terminal.\n' "$ft_distro"
+printf '\nAbre el perfil "Axiz Dev (%s)" en Windows Terminal.\n' "$ft_distro"
 printf 'Para probar Zsh en esta pestana, ejecuta: zsh\n'
 if [[ "$FT_WARNINGS" -gt 0 ]]; then
   printf '\nHay %s aviso(s). Consulta los mensajes anteriores y %s/LEEME.txt.\n' "$FT_WARNINGS" "$FT_BACKUP"

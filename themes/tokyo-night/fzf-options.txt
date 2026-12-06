@@ -1,0 +1,1 @@
+--height=45% --layout=reverse --border --color=bg:#1a1b26,fg:#c0caf5,hl:#f7768e,bg+:#292e42,fg+:#c0caf5,hl+:#f7768e,info:#bb9af7,prompt:#9ece6a,pointer:#f5e0dc,marker:#a9b1d6,spinner:#f5e0dc,header:#f7768e

@@ -31,7 +31,7 @@ class TerminalTests(unittest.TestCase):
     def configure(self, backup=None):
         # Zsh syntax is checked by a real zsh in CI; avoid host dependency here.
         with patch.object(linux.subprocess, 'run'):
-            linux.configure(self.config, backup or self.backup, ROOT / 'config', self.rc)
+            linux.configure(self.config, backup or self.backup, ROOT / 'config', self.rc, self.root / 'bin')
 
     def test_config_and_pins(self):
         with (ROOT / 'config/starship.toml').open('rb') as file:
@@ -41,7 +41,7 @@ class TerminalTests(unittest.TestCase):
         for file in (ROOT / 'config/windows').glob('*.json'):
             json.loads(file.read_text())
         pins = dict(line.split('=', 1) for line in (ROOT / 'config/versions.env').read_text().splitlines())
-        for key in ('FT_STARSHIP_X86_SHA', 'FT_STARSHIP_ARM_SHA', 'FT_NERD_FONTS_SHA'):
+        for key in ('FT_STARSHIP_X86_SHA', 'FT_STARSHIP_ARM_SHA', 'FT_NERD_FONTS_SHA', 'FT_LAZYGIT_X86_SHA', 'FT_LAZYGIT_ARM_SHA', 'FT_LAZYDOCKER_X86_SHA', 'FT_LAZYDOCKER_ARM_SHA', 'FT_YAZI_X86_SHA', 'FT_YAZI_ARM_SHA'):
             self.assertRegex(pins[key].strip("'"), r'^[0-9a-f]{64}$')
 
     def test_idempotent_config(self):

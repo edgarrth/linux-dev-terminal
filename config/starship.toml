@@ -1,25 +1,9 @@
-# Fedora Dev: Catppuccin Mocha, prompt en dos lineas.
-# Cambia este archivo para personalizar el prompt; el instalador hace respaldo.
+# Axiz: Catppuccin Mocha / compact two-line developer prompt.
 "$schema" = 'https://starship.rs/config-schema.json'
 add_newline = true
-command_timeout = 1000
+command_timeout = 800
 palette = 'mocha'
-format = """
-[](red)\
-$os$username\
-[](fg:red bg:peach)\
-$directory\
-[](fg:peach bg:yellow)\
-$git_branch$git_status\
-[](fg:yellow bg:green)\
-$python$nodejs$golang$rust$java\
-[](fg:green bg:sapphire)\
-${custom.venv}$conda\
-[](fg:sapphire bg:lavender)\
-$time\
-[](fg:lavender)\
-$aws$kubernetes$terraform$cmd_duration\
-$line_break$character"""
+format = """$os$username$directory$git_branch$git_status$python$nodejs$golang$rust$java$dotnet${custom.venv}$conda$aws$kubernetes$terraform${custom.prod}$status$cmd_duration$time$line_break$character"""
 
 [palettes.mocha]
 crust = '#11111b'
@@ -30,39 +14,37 @@ peach = '#fab387'
 yellow = '#f9e2af'
 green = '#a6e3a1'
 sapphire = '#74c7ec'
+blue = '#89b4fa'
 lavender = '#b4befe'
 mauve = '#cba6f7'
+surface = '#313244'
 
 [os]
 disabled = false
-style = 'fg:crust bg:red'
-format = '[ $symbol]($style)'
+style = 'fg:crust bg:mauve'
+format = '[](fg:mauve)[ $symbol]($style)'
 [os.symbols]
 Fedora = ' '
 Linux = ' '
-
 [username]
 show_always = true
-style_user = 'fg:crust bg:red'
-style_root = 'bold fg:crust bg:red'
-format = '[$user ]($style)'
-
+style_user = 'fg:crust bg:mauve'
+style_root = 'bold fg:red bg:mauve'
+format = '[$user ]($style)[](fg:mauve) '
 [directory]
-style = 'fg:crust bg:peach'
-format = '[  $path($read_only) ]($style)'
+style = 'fg:crust bg:blue'
+format = '[](fg:blue)[ $path($read_only) ]($style)[](fg:blue) '
 truncation_length = 3
 truncation_symbol = '…/'
 truncate_to_repo = false
 read_only = ' '
-
 [git_branch]
 symbol = ' '
-style = 'fg:crust bg:yellow'
-format = '[ $symbol$branch ]($style)'
-
+style = 'fg:crust bg:green'
+format = '[](fg:green)[$symbol$branch ]($style)[](fg:green) '
 [git_status]
-style = 'fg:crust bg:yellow'
-format = '[($all_status$ahead_behind) ]($style)'
+style = 'fg:yellow bg:surface'
+format = '[](fg:surface)[$all_status$ahead_behind ]($style)[](fg:surface) '
 modified = '!${count}'
 untracked = '?${count}'
 staged = '+${count}'
@@ -70,77 +52,72 @@ deleted = '-${count}'
 ahead = '↑${count}'
 behind = '↓${count}'
 diverged = '↑${ahead_count}↓${behind_count}'
-
 [python]
 symbol = ' '
-style = 'fg:crust bg:green'
-format = '[ $symbol$version ]($style)'
-
+style = 'fg:crust bg:yellow'
+format = '[](fg:yellow)[$symbol$version ]($style)[](fg:yellow) '
 [nodejs]
 symbol = ' '
 style = 'fg:crust bg:green'
-format = '[ $symbol$version ]($style)'
-
+format = '[](fg:green)[$symbol$version ]($style)[](fg:green) '
 [golang]
 symbol = ' '
-style = 'fg:crust bg:green'
-format = '[ $symbol$version ]($style)'
-
+style = 'fg:crust bg:sapphire'
+format = '[](fg:sapphire)[$symbol$version ]($style)[](fg:sapphire) '
 [rust]
 symbol = ' '
-style = 'fg:crust bg:green'
-format = '[ $symbol$version ]($style)'
-
+style = 'fg:crust bg:peach'
+format = '[](fg:peach)[$symbol$version ]($style)[](fg:peach) '
 [java]
 symbol = ' '
-style = 'fg:crust bg:green'
-format = '[ $symbol$version ]($style)'
-
-# Solo lee el nombre del entorno local. No ejecuta codigo del proyecto.
+style = 'fg:crust bg:peach'
+format = '[](fg:peach)[$symbol$version ]($style)[](fg:peach) '
+[dotnet]
+symbol = '.NET '
+heuristic = true
+style = 'fg:crust bg:mauve'
+format = '[](fg:mauve)[$symbol$version ]($style)[](fg:mauve) '
 [custom.venv]
 when = 'test -n "$VIRTUAL_ENV"'
 command = 'printf "%s" "${VIRTUAL_ENV##*/}"'
 shell = ['/bin/sh']
-format = '[ \($output\) ](fg:crust bg:sapphire)'
-
+format = '[](fg:surface)[\($output\) ](fg:sapphire bg:surface)[](fg:surface) '
 [conda]
 ignore_base = true
-format = '[ $symbol$environment ](fg:crust bg:sapphire)'
-
+format = '[](fg:surface)[$symbol$environment ](fg:sapphire bg:surface)[](fg:surface) '
 [time]
 disabled = false
 time_format = '%R'
-format = '[  $time ](fg:crust bg:lavender)'
-
-[line_break]
-disabled = false
-
+format = '[](fg:surface)[ $time ](fg:text bg:surface)[](fg:surface) '
 [character]
 success_symbol = '[❯](bold green)'
 error_symbol = '[❯](bold red)'
 vimcmd_symbol = '[❮](bold mauve)'
-
+[status]
+disabled = false
+symbol = '✗ '
+format = '[](fg:red)[$symbol$status ](fg:crust bg:red)[](fg:red) '
 [cmd_duration]
-min_time = 2000
-format = '[ $duration](fg:yellow)'
-
-# Contexto LOCAL: no autentica ni consulta servicios cloud.
-# No instala AWS CLI, kubectl ni Terraform.
+min_time = 500
+format = '[](fg:surface)[󱎫 $duration ](fg:yellow bg:surface)[](fg:surface) '
 [aws]
 disabled = false
 force_display = false
 symbol = '󰸏 '
-style = 'fg:peach'
-format = '[ $symbol($profile )($region)]($style)'
-
+style = 'fg:peach bg:surface'
+format = '[](fg:surface)[$symbol($profile )($region) ]($style)[](fg:surface) '
 [kubernetes]
 disabled = false
 symbol = '󱃾 '
-style = 'fg:sapphire'
-format = '[ $symbol$context( / $namespace)]($style)'
-
+style = 'fg:sapphire bg:surface'
+format = '[](fg:surface)[$symbol$context( / $namespace) ]($style)[](fg:surface) '
 [terraform]
 disabled = false
 symbol = '󱁢 '
-style = 'fg:mauve'
-format = '[ $symbol$workspace]($style)'
+style = 'fg:mauve bg:surface'
+format = '[](fg:surface)[$symbol$workspace ]($style)[](fg:surface) '
+[custom.prod]
+when = true
+command = 'command -v axiz >/dev/null 2>&1 && axiz context-alert'
+shell = ['/bin/sh']
+format = '([](fg:red)[⚠ $output ](bold fg:crust bg:red)[](fg:red) )'

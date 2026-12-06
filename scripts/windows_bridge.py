@@ -38,13 +38,13 @@ def make_fragment(distro, username):
     profile = load_json('profile.template.json')
     profile.update({
         'guid': guid,
-        'name': 'Fedora Dev (' + distro + ')',
+        'name': 'Axiz Dev (' + distro + ')',
         'commandline': subprocess.list2cmdline([
             'wsl.exe', '--distribution', distro, '--user', username,
             '--cd', '~', '--exec', '/usr/bin/zsh', '-l',
         ]),
     })
-    return {'profiles': [profile], 'schemes': [load_json('catppuccin-mocha.json')]}
+    return {'profiles': [profile], 'schemes': [load_json(name) for name in ('catppuccin-mocha.json', 'axiz-dark.json', 'tokyo-night.json')]}
 
 
 

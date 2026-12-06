@@ -1,0 +1,6 @@
+[mgr]
+cwd = { fg = "#89b4fa" }
+hovered = { fg = "#11111b", bg = "#89b4fa", bold = true }
+preview_hovered = { underline = true }
+border_symbol = "│"
+border_style = { fg = "#585b70" }

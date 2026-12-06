@@ -69,8 +69,12 @@ def atomic_write(path, content, mode):
             os.unlink(temporary)
 
 
-def configure(config_dir, backup_dir, resources_dir, zshrc):
+def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_bins=None):
     config_dir = config_dir.absolute()
+    bin_dir = (bin_dir or Path.home() / ".local/bin").absolute()
+    launcher = bin_dir / "axiz"
+    if launcher.is_symlink() or (launcher.exists() and (not launcher.is_file() or b"# Managed by axiz-dev-terminal\n" not in launcher.read_bytes())):
+        raise ValueError(f"Ya existe un comando axiz ajeno al instalador: {launcher}. Renómbralo o respáldalo manualmente.")
     backup_dir.mkdir(parents=True, exist_ok=True)
     backup_dir.chmod(0o700)
     if zshrc.is_symlink() and not zshrc.exists():
@@ -86,21 +90,56 @@ def configure(config_dir, backup_dir, resources_dir, zshrc):
     subprocess.run(['/usr/bin/zsh', '-n'], input=updated, text=True, check=True)
     subprocess.run(['/usr/bin/zsh', '-n'], input=shell.decode('utf-8'), text=True, check=True)
     subprocess.run(['/usr/bin/zsh', '-n'], input=aliases.decode('utf-8'), text=True, check=True)
+    repo = resources_dir.parent
+    launcher_data = ('#!/usr/bin/env bash\n# Managed by axiz-dev-terminal\n'
+                     'exec python3 ' + shlex.quote(str(config_dir / 'axiz/cli.py')) + ' "$@"\n').encode()
+    cli = (repo / 'bin/axiz').read_bytes()
+    compile(cli, 'axiz/cli.py', 'exec')
     changes = [
-        (config_dir / 'starship.toml', starship, 'starship.toml.before'),
-        (config_dir / 'aliases.zsh', aliases, 'aliases.zsh.before'),
-        (config_dir / 'shell.zsh', shell, 'shell.zsh.before'),
-        (zshrc, updated.encode('utf-8'), 'zshrc.before'),
+        (config_dir / 'starship.toml', starship, 'starship.toml.before', 0o600),
+        (config_dir / 'aliases.zsh', aliases, 'aliases.zsh.before', 0o600),
+        (config_dir / 'shell.zsh', shell, 'shell.zsh.before', 0o600),
+        (config_dir / 'axiz/cli.py', cli, 'axiz-cli.before', 0o600),
+        (config_dir / 'axiz/VERSION', (repo / 'VERSION').read_bytes(), 'axiz-version.before', 0o600),
     ]
+    # All executable/configuration resources are copied into persistent storage,
+    # so the extracted GitHub Release can be deleted immediately after install.
+    for source, destination in [(resources_dir / name, config_dir / name)
+                                for name in ('axiz', 'fastfetch', 'atuin', 'delta')]+[
+                               (repo / name, config_dir / name) for name in ('themes', 'layouts')]:
+        for resource in sorted(source.rglob('*')):
+            if not resource.is_file() or resource.name in ('user.toml', 'theme') or '__pycache__' in resource.parts:
+                continue
+            relative = resource.relative_to(source)
+            logical = destination / relative
+            content = resource.read_bytes()
+            if resource.suffix == '.toml':
+                tomllib.loads(content.decode('utf-8'))
+            elif resource.suffix == '.json':
+                json.loads(content)
+            backup_name = str(logical.relative_to(config_dir)).replace('/', '__') + '.before'
+            changes.append((logical, content, backup_name, 0o600))
+    if extra_bins:
+        for binary in sorted(extra_bins.iterdir()):
+            if binary.name not in ('lazygit', 'lazydocker', 'yazi', 'ya') or not binary.is_file() or binary.is_symlink():
+                raise ValueError(f'Binario extra inválido: {binary}')
+            dest = bin_dir / binary.name
+            if dest.exists() or dest.is_symlink():
+                raise ValueError(f'Destino apareció durante la instalación; no se sobrescribe: {dest}')
+            changes.append((dest, binary.read_bytes(), f'extra-{binary.name}.before', 0o755))
+    changes.extend([(launcher, launcher_data, 'axiz-launcher.before', 0o755),
+                    (zshrc, updated.encode('utf-8'), 'zshrc.before', 0o600)])
     manifest = {'zshrc': str(zshrc), 'config_dir': str(config_dir), 'files': []}
-    for logical, content, backup_name in changes:
+    for logical, content, backup_name, default_mode in changes:
         if logical.is_symlink() and not logical.exists():
             raise ValueError(f'Enlace sin destino: {logical}')
         destination = logical.resolve()
         if destination.exists() and destination.read_bytes() == content:
+            if logical == launcher and not os.access(destination, os.X_OK):
+                raise ValueError(f"El launcher no tiene permisos de ejecución: {logical}")
             continue
         existed = destination.exists()
-        mode = stat.S_IMODE(destination.stat().st_mode) if existed else 0o600
+        mode = stat.S_IMODE(destination.stat().st_mode) if existed else default_mode
         backup = backup_dir / backup_name
         if existed:
             shutil.copy2(destination, backup)
@@ -127,9 +166,11 @@ def main():
     parser.add_argument('--backup-dir', type=Path, required=True)
     parser.add_argument('--resources-dir', type=Path, required=True)
     parser.add_argument('--zshrc', type=Path)
+    parser.add_argument('--bin-dir', type=Path)
+    parser.add_argument('--extra-bins', type=Path)
     args = parser.parse_args()
     configure(args.config_dir, args.backup_dir, args.resources_dir,
-              args.zshrc if args.zshrc else zshrc_path())
+              args.zshrc if args.zshrc else zshrc_path(), args.bin_dir, args.extra_bins)
 
 
 if __name__ == '__main__':

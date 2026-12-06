@@ -1,5 +1,5 @@
 {
-  "tabTitle": "Fedora Dev",
+  "tabTitle": "Axiz Dev",
   "hidden": false,
   "colorScheme": "Catppuccin Mocha (Fedora Dev)",
   "font": {
@@ -8,6 +8,6 @@
   },
   "cursorShape": "bar",
   "padding": "12",
-  "opacity": 100,
+  "opacity": 96,
   "useAcrylic": false
 }

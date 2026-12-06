@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Axiz engineering workspace. No cloud calls during startup; no eval of user input."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+HERE = Path(__file__).resolve()
+ROOT = HERE.parents[1] / 'config' if HERE.parent.name == 'bin' else HERE.parents[1]
+RESOURCE_ROOT = HERE.parents[1] if HERE.parent.name == 'bin' else ROOT
+USER_CONFIG = ROOT / 'axiz/user.toml'
+THEMES = ('catppuccin-mocha', 'axiz-dark', 'tokyo-night')
+TOOLS = {'git': 'lazygit', 'monitor': 'btop', 'files': 'yazi', 'editor': 'nvim',
+         'kube': 'k9s', 'docker': 'lazydocker'}
+CORE = ('zsh', 'starship', 'eza', 'bat', 'fzf', 'zoxide', 'rg', 'fd', 'fastfetch', 'tmux', 'btop')
+EXTRAS = ('lazygit', 'atuin', 'nvim', 'yazi', 'delta', 'direnv', 'jq', 'yq', 'gh', 'glow', 'hyperfine', 'tldr', 'gum', 'k9s', 'lazydocker')
+RESET = '\033[0m'
+
+
+def settings():
+    values = tomllib.loads((ROOT / 'axiz/settings.toml').read_text())
+    if USER_CONFIG.is_file():
+        try:
+            user = tomllib.loads(USER_CONFIG.read_text())
+            for key, value in user.items():
+                if key in values and type(value) is type(values[key]):
+                    values[key] = value
+        except (OSError, ValueError) as err:
+            print(f'Axiz: configuración personal inválida: {err}', file=sys.stderr)
+    return values
+
+
+def color(hexcode, text):
+    if not sys.stdout.isatty() or os.getenv('NO_COLOR') is not None:
+        return text
+    r, g, b = bytes.fromhex(hexcode.lstrip('#'))
+    return f'\033[38;2;{r};{g};{b}m{text}{RESET}'
+
+
+def theme_name():
+    try:
+        name = (ROOT / 'axiz/theme').read_text().strip()
+        return name if name in THEMES else THEMES[0]
+    except OSError:
+        return THEMES[0]
+
+
+def write_theme(name):
+    # Selection is a user preference, intentionally outside the installer journal.
+    target = ROOT / 'axiz/theme'
+    fd, tmp = tempfile.mkstemp(prefix='.theme-', dir=target.parent)
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(name + '\n')
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def banner(compact=False):
+    width = shutil.get_terminal_size((100, 30)).columns
+    lines = (ROOT / 'axiz/banner.txt').read_text().splitlines()
+    if width < 48 or compact:
+        print(color('cdd6f4', 'AX') + color('e5484d', 'i') + color('cdd6f4', 'Z') + '  |  ENGINEERING WORKSPACE')
+        print('Innovation Services S.A.C.')
+        return
+    start, end = (26, 33)
+    try:
+        start, end = map(int, settings()['red_columns'])
+        if not 0 <= start < end <= 44:
+            start, end = 26, 33
+    except (TypeError, ValueError):
+        pass
+    indent = ' ' * max(0, (min(width, 200) - 44) // 2)
+    for line in lines:
+        line = line.ljust(44)
+        print(indent + color('cdd6f4', line[:start]) + color('e5484d', line[start:end]) + color('cdd6f4', line[end:]))
+    print(indent + 'INNOVATION SERVICES S.A.C.'.center(44))
+    print(color('cba6f7', 'AXIZ ENGINEERING WORKSPACE'.center(min(width, 200))))
+    tagline = 'Architecture · Cloud · AI · Platforms'
+    print(tagline.center(min(width, 200)))
+
+
+def capture(command, timeout=1.5):
+    if not shutil.which(command[0]):
+        return ''
+    try:
+        p = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           text=True, timeout=timeout, check=False)
+        if p.returncode == 0:
+            return re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', p.stdout.strip())[:160]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return ''
+
+
+def info(full=False):
+    print(color('89b4fa', ' ── SYSTEM / FEDORA WSL ──'), flush=True)
+    if shutil.which('fastfetch'):
+        cmd = ['fastfetch', '--config', str(ROOT / 'fastfetch/config.json')]
+        if shutil.get_terminal_size((100, 30)).columns < 85:
+            cmd += ['--logo', 'none']
+        try:
+            subprocess.run(cmd, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            print('Fastfetch no disponible en este momento.')
+    else:
+        print('Fastfetch no instalado. Ejecuta axiz doctor.')
+    print(color('89b4fa', ' ── DEV TOOLCHAIN ──'))
+    if full:
+        for label, command in [('Python', ['python3', '--version']), ('Git', ['git', '--version']),
+                               ('Node.js', ['node', '--version']), ('Go', ['go', 'version']),
+                               ('Rust', ['rustc', '--version']), ('Starship', ['starship', '--version'])]:
+            result = capture(command)
+            if result:
+                print(f'  {label:10} {result}')
+    present = [tool for tool in ('git', 'nvim', 'python3', 'node', 'java', 'go', 'rustc', 'dotnet', 'aws', 'kubectl', 'terraform', 'docker') if shutil.which(tool)]
+    print('  ' + ' · '.join(present))
+    print(color('6c7086', '  axiz help  |  axiz workspace  |  axiz dev  |  axiz cloud  |  axiz ops'))
+
+
+def context_alert():
+    # Local profile/context names only; no AWS API or Kubernetes cluster requests.
+    profile = os.getenv('AWS_PROFILE') or os.getenv('AWS_DEFAULT_PROFILE') or ''
+    kube_files = os.getenv('KUBECONFIG') or str(Path.home() / '.kube/config')
+    kube = capture(['kubectl', 'config', 'current-context'], timeout=0.4) if any(Path(x).is_file() for x in kube_files.split(os.pathsep)) else ''
+    try:
+        pattern = re.compile(settings()['production_pattern'])
+    except re.error:
+        return ''
+    matches = [name for name, value in [('AWS', profile), ('K8s', kube)] if pattern.search(value)]
+    return 'PROD ' + '/'.join(matches) if matches else ''
+
+
+def tool_command(name):
+    theme = RESOURCE_ROOT / 'themes' / theme_name()
+    if name == 'git':
+        # Use Axiz-specific configuration for this invocation only.
+        return ['lazygit', '--use-config-file', str(theme / 'lazygit.yml')], None
+    if name == 'monitor':
+        # XDG_CONFIG_HOME scoped to child btop; no change to personal btop.
+        # btop may update its runtime config, so copy the managed seed to state once.
+        runtime = Path(os.getenv('XDG_STATE_HOME') or str(Path.home() / '.local/state')) / 'fedora-dev-terminal' / 'btop' / theme_name()
+        folder = runtime / 'btop'
+        (folder / 'themes').mkdir(parents=True, exist_ok=True)
+        for src, dest in [(theme / 'btop.conf', folder / 'btop.conf'), (theme / 'btop.theme', folder / 'themes/axiz.theme')]:
+            if not dest.exists():
+                shutil.copyfile(src, dest)
+        return ['btop'], {**os.environ, 'XDG_CONFIG_HOME': str(runtime)}
+    if name == 'files':
+        # No global Yazi settings changed; keep a per-Axiz config directory.
+        return ['yazi'], {**os.environ, 'YAZI_CONFIG_HOME': str(theme / 'yazi')}
+    return [TOOLS[name]], None
+
+
+def launch_tool(name):
+    if not shutil.which(TOOLS[name]):
+        print(f'{TOOLS[name]} no instalado. Consulta axiz doctor.', file=sys.stderr)
+        return 127
+    cmd, env = tool_command(name)
+    try:
+        return subprocess.call(cmd, env=env)
+    except OSError as err:
+        print(err, file=sys.stderr)
+        return 1
+
+
+def open_shell():
+    os.execv('/usr/bin/zsh', ['/usr/bin/zsh', '-l'])
+
+
+def pane(name):
+    if name == 'banner':
+        banner()
+        print(color('6c7086', '  Ctrl+B, Z: zoom · Ctrl+B, D: detach'))
+        # Keep the dedicated logo pane visible until the user exits it.
+        try:
+            input()
+        except (EOFError, KeyboardInterrupt):
+            pass
+        return
+    if name in TOOLS:
+        launch_tool(name)
+    elif name == 'kube-hint':
+        print('Kubernetes | Ejecuta k9s cuando estés listo para conectar al contexto activo.')
+        print('Comprueba primero: kubectl config current-context')
+    elif name == 'docker-hint':
+        print('Docker | Ejecuta lazydocker cuando quieras acceder al daemon configurado.')
+    elif name == 'cloud-shell':
+        print('Cloud | AWS / Kubernetes / Terraform: revisa el contexto antes de operar.')
+    elif name == 'logs':
+        print('Logs / tests | Ejecuta el comando de seguimiento de tu elección.')
+    open_shell()
+
+
+def tmux_base():
+    socket = os.getenv('AXIZ_TMUX_SOCKET', 'axiz-dev-terminal-' + theme_name())
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', socket):
+        raise ValueError('Nombre de socket tmux inválido.')
+    return ['tmux', '-L', socket, '-f', str(RESOURCE_ROOT / 'themes' / theme_name() / 'tmux.conf')]
+
+
+def layout_data(mode):
+    # Both the source checkout and self-contained installation use this location.
+    return json.loads((RESOURCE_ROOT / 'layouts' / f'{mode}.json').read_text())
+
+
+def workspace(mode, directory, detached=False, live=False):
+    if not shutil.which('tmux'):
+        raise RuntimeError('tmux no instalado. Ejecuta el instalador.')
+    if os.getenv('TMUX') and not detached:
+        raise RuntimeError('Sal o desconéctate de tu tmux actual (Ctrl+B, D); luego ejecuta axiz otra vez.')
+    if not detached and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise RuntimeError('Se necesita una terminal interactiva o --detached.')
+    cwd = Path(directory).expanduser().resolve(strict=True)
+    if not cwd.is_dir():
+        raise RuntimeError('La ruta debe ser un directorio.')
+    name = f'axiz-{mode}-{hashlib.sha256(os.fsencode(cwd)).hexdigest()[:10]}'
+    base = tmux_base()
+    def tm(*args, capture_output=False):
+        p = subprocess.run(base + list(args), check=True, text=True, capture_output=capture_output)
+        return p.stdout.strip() if capture_output else ''
+    def pc(which):
+        if not live and which in ('kube', 'docker'):
+            which += '-hint'
+        return shlex.join([sys.executable, str(HERE), '_pane', which])
+    exists = subprocess.run(base + ['has-session', '-t', '=' + name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    if not exists:
+        layout = layout_data(mode)
+        size = shutil.get_terminal_size((120, 42))
+        large = size.columns >= (140 if mode == 'dev' else 164) and size.lines >= 40
+        header = layout['header'] and large and size.lines >= 62
+        created = False
+        try:
+            bottom = tm('new-session', '-d', '-s', name, '-n', mode, '-c', str(cwd), '-x', str(max(20, size.columns)), '-y', str(max(10, size.lines)), '-P', '-F', '#{pane_id}', pc(layout['bottom']), capture_output=True)
+            created = True
+            if large:
+                left = tm('split-window', '-b', '-v', '-l', '66%', '-t', bottom, '-c', str(cwd), '-P', '-F', '#{pane_id}', pc(layout['left']), capture_output=True)
+                tm('split-window', '-h', '-l', '50%', '-t', left, '-c', str(cwd), pc(layout['right']))
+                if header:
+                    tm('split-window', '-b', '-f', '-v', '-l', '14', '-t', left, '-c', str(cwd), pc('banner'))
+            else:
+                # Avoid unreadable squeezed TUIs: put each app in its own window.
+                tm('new-window', '-d', '-t', name + ':', '-n', layout['left'], '-c', str(cwd), pc(layout['left']))
+                tm('new-window', '-d', '-t', name + ':', '-n', layout['right'], '-c', str(cwd), pc(layout['right']))
+            for window_name, app in layout['windows']:
+                if app in (layout['left'], layout['right'], layout['bottom']):
+                    continue
+                tm('new-window', '-d', '-t', name + ':', '-n', window_name, '-c', str(cwd), pc(app))
+            tm('select-pane', '-t', bottom)
+        except (OSError, subprocess.CalledProcessError):
+            if created:
+                subprocess.run(base + ['kill-session', '-t', '=' + name], check=False)
+            raise
+    if detached:
+        print(f'Sesión {name} lista. axiz {mode} {shlex.quote(str(cwd))} para entrar.')
+    else:
+        os.execvp(base[0], base + ['attach-session', '-t', '=' + name])
+
+
+def doctor():
+    print('AXiZ · Diagnóstico local')
+    print('Configuración:', ROOT)
+    print('Tema:', theme_name())
+    missing = []
+    for tool in CORE + EXTRAS:
+        path = shutil.which(tool)
+        print(f'  {"OK" if path else "--":2}  {tool:12} {path or "no disponible"}')
+        if not path and tool in CORE:
+            missing.append(tool)
+    print('Atuin gestionado por Axiz: sin auto-sync ni update-check; las integraciones personales no se sustituyen.')
+    return 1 if missing else 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='axiz', description='Axiz Engineering Workspace · Fedora WSL')
+    version_file = RESOURCE_ROOT / 'VERSION' if HERE.parent.name == 'bin' else ROOT / 'axiz/VERSION'
+    p.add_argument('--version', action='version', version='Axiz Dev Terminal ' + (version_file.read_text().strip() if version_file.is_file() else 'unknown'))
+    sub = p.add_subparsers(dest='command')
+    for mode in ('workspace', 'dev', 'cloud', 'ops'):
+        parser = sub.add_parser(mode, help=f'Workspace tmux: {mode}')
+        parser.add_argument('directory', nargs='?', default='.')
+        parser.add_argument('--detached', action='store_true')
+        parser.add_argument('--live', action='store_true', help='Permite iniciar K9s/Lazydocker explícitamente')
+    b = sub.add_parser('banner'); b.add_argument('--compact', action='store_true')
+    i = sub.add_parser('info'); i.add_argument('--full', action='store_true')
+    th = sub.add_parser('theme'); th.add_argument('name', choices=THEMES, nargs='?')
+    u = sub.add_parser('update'); u.add_argument('checkout', type=Path); u.add_argument('options', nargs=argparse.REMAINDER)
+    g = sub.add_parser('delta'); g.add_argument('git_args', nargs=argparse.REMAINDER)
+    internal = sub.add_parser('_pane'); internal.add_argument('name', choices=list(TOOLS) + ['banner', 'shell', 'logs', 'cloud-shell', 'kube-hint', 'docker-hint'])
+    for cmd in ('startup', 'doctor', 'git', 'monitor', 'files', 'editor', 'kube', 'docker', 'sessions', 'help', 'context-alert', 'setting'):
+        s = sub.add_parser(cmd)
+        if cmd == 'setting':
+            s.add_argument('key', choices=['banner', 'system_info', 'atuin', 'direnv'])
+    args = p.parse_args(argv)
+    cmd = args.command
+    if cmd is None:
+        choices = ['workspace', 'dev', 'cloud', 'ops', 'git', 'monitor', 'files', 'info', 'doctor', 'help']
+        if shutil.which('fzf') and sys.stdin.isatty() and sys.stdout.isatty():
+            picked = subprocess.run(['fzf', '--prompt=AXiZ > ', '--height=45%', '--layout=reverse'], input='\n'.join(choices)+'\n', text=True, stdout=subprocess.PIPE, check=False).stdout.strip()
+            return main([picked]) if picked in choices else 0
+        p.print_help()
+    elif cmd == 'help': p.print_help()
+    elif cmd == 'banner': banner(args.compact)
+    elif cmd == 'info': info(args.full)
+    elif cmd == 'startup':
+        cfg = settings()
+        if cfg['banner'] and not os.getenv('AXIZ_NO_BANNER'): banner()
+        if cfg['system_info'] and not os.getenv('AXIZ_NO_INFO'):
+            if shutil.get_terminal_size((100, 30)).lines >= 28:
+                info()
+            else:
+                print('axiz info · axiz workspace · axiz help')
+    elif cmd in TOOLS: return launch_tool(cmd)
+    elif cmd in ('workspace', 'dev', 'cloud', 'ops'): workspace(cmd, args.directory, args.detached, args.live)
+    elif cmd == '_pane': pane(args.name)
+    elif cmd == 'doctor': return doctor()
+    elif cmd == 'sessions': return subprocess.call(tmux_base()+['list-sessions'])
+    elif cmd == 'theme':
+        if args.name:
+            write_theme(args.name)
+            print(f'Tema {args.name} seleccionado. Abre una nueva Zsh (exec zsh).')
+            print('Cada tema tiene un servidor tmux independiente; vuelve al tema anterior para recuperar sus sesiones.')
+            print('Windows Terminal: elige el esquema Axiz/Tokyo Night en la apariencia del perfil si lo deseas.')
+        else:
+            print(theme_name() + ' | disponibles: ' + ', '.join(THEMES))
+    elif cmd == 'context-alert': print(context_alert(), end='')
+    elif cmd == 'setting': return 0 if settings()[args.key] else 1
+    elif cmd == 'delta':
+        if not shutil.which('delta'):
+            raise RuntimeError('delta no instalado.')
+        if not args.git_args:
+            args.git_args = ['diff']
+        # Only this process sees the config; never alter ~/.gitconfig.
+        os.execvp('git', ['git', '-c', f'include.path={ROOT / "delta/gitconfig"}', *args.git_args])
+    elif cmd == 'update':
+        checkout = args.checkout.expanduser().resolve(strict=True)
+        if not (checkout / 'VERSION').is_file() or not (checkout / 'install.sh').is_file():
+            raise RuntimeError('Indica una copia local revisada del repositorio Axiz.')
+        os.execvp('bash', ['bash', str(checkout / 'install.sh'), *args.options])
+    return 0
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (RuntimeError, OSError, subprocess.CalledProcessError, ValueError) as err:
+        print(f'Axiz: {err}', file=sys.stderr)
+        sys.exit(1)

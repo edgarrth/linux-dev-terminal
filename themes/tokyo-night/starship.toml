@@ -1,0 +1,123 @@
+# Axiz: Catppuccin Mocha / compact two-line developer prompt.
+"$schema" = 'https://starship.rs/config-schema.json'
+add_newline = true
+command_timeout = 800
+palette = 'mocha'
+format = """$os$username$directory$git_branch$git_status$python$nodejs$golang$rust$java$dotnet${custom.venv}$conda$aws$kubernetes$terraform${custom.prod}$status$cmd_duration$time$line_break$character"""
+
+[palettes.mocha]
+crust = '#15161e'
+base = '#1a1b26'
+text = '#c0caf5'
+red = '#f7768e'
+peach = '#ff9e64'
+yellow = '#e0af68'
+green = '#9ece6a'
+sapphire = '#7dcfff'
+blue = '#7aa2f7'
+lavender = '#a9b1d6'
+mauve = '#bb9af7'
+surface = '#292e42'
+
+[os]
+disabled = false
+style = 'fg:crust bg:mauve'
+format = '[](fg:mauve)[ $symbol]($style)'
+[os.symbols]
+Fedora = ' '
+Linux = ' '
+[username]
+show_always = true
+style_user = 'fg:crust bg:mauve'
+style_root = 'bold fg:red bg:mauve'
+format = '[$user ]($style)[](fg:mauve) '
+[directory]
+style = 'fg:crust bg:blue'
+format = '[](fg:blue)[ $path($read_only) ]($style)[](fg:blue) '
+truncation_length = 3
+truncation_symbol = '…/'
+truncate_to_repo = false
+read_only = ' '
+[git_branch]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[](fg:green)[$symbol$branch ]($style)[](fg:green) '
+[git_status]
+style = 'fg:yellow bg:surface'
+format = '[](fg:surface)[$all_status$ahead_behind ]($style)[](fg:surface) '
+modified = '!${count}'
+untracked = '?${count}'
+staged = '+${count}'
+deleted = '-${count}'
+ahead = '↑${count}'
+behind = '↓${count}'
+diverged = '↑${ahead_count}↓${behind_count}'
+[python]
+symbol = ' '
+style = 'fg:crust bg:yellow'
+format = '[](fg:yellow)[$symbol$version ]($style)[](fg:yellow) '
+[nodejs]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[](fg:green)[$symbol$version ]($style)[](fg:green) '
+[golang]
+symbol = ' '
+style = 'fg:crust bg:sapphire'
+format = '[](fg:sapphire)[$symbol$version ]($style)[](fg:sapphire) '
+[rust]
+symbol = ' '
+style = 'fg:crust bg:peach'
+format = '[](fg:peach)[$symbol$version ]($style)[](fg:peach) '
+[java]
+symbol = ' '
+style = 'fg:crust bg:peach'
+format = '[](fg:peach)[$symbol$version ]($style)[](fg:peach) '
+[dotnet]
+symbol = '.NET '
+heuristic = true
+style = 'fg:crust bg:mauve'
+format = '[](fg:mauve)[$symbol$version ]($style)[](fg:mauve) '
+[custom.venv]
+when = 'test -n "$VIRTUAL_ENV"'
+command = 'printf "%s" "${VIRTUAL_ENV##*/}"'
+shell = ['/bin/sh']
+format = '[](fg:surface)[\($output\) ](fg:sapphire bg:surface)[](fg:surface) '
+[conda]
+ignore_base = true
+format = '[](fg:surface)[$symbol$environment ](fg:sapphire bg:surface)[](fg:surface) '
+[time]
+disabled = false
+time_format = '%R'
+format = '[](fg:surface)[ $time ](fg:text bg:surface)[](fg:surface) '
+[character]
+success_symbol = '[❯](bold green)'
+error_symbol = '[❯](bold red)'
+vimcmd_symbol = '[❮](bold mauve)'
+[status]
+disabled = false
+symbol = '✗ '
+format = '[](fg:red)[$symbol$status ](fg:crust bg:red)[](fg:red) '
+[cmd_duration]
+min_time = 500
+format = '[](fg:surface)[󱎫 $duration ](fg:yellow bg:surface)[](fg:surface) '
+[aws]
+disabled = false
+force_display = false
+symbol = '󰸏 '
+style = 'fg:peach bg:surface'
+format = '[](fg:surface)[$symbol($profile )($region) ]($style)[](fg:surface) '
+[kubernetes]
+disabled = false
+symbol = '󱃾 '
+style = 'fg:sapphire bg:surface'
+format = '[](fg:surface)[$symbol$context( / $namespace) ]($style)[](fg:surface) '
+[terraform]
+disabled = false
+symbol = '󱁢 '
+style = 'fg:mauve bg:surface'
+format = '[](fg:surface)[$symbol$workspace ]($style)[](fg:surface) '
+[custom.prod]
+when = true
+command = 'command -v axiz >/dev/null 2>&1 && axiz context-alert'
+shell = ['/bin/sh']
+format = '([](fg:red)[⚠ $output ](bold fg:crust bg:red)[](fg:red) )'

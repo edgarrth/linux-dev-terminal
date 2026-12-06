@@ -1,193 +1,239 @@
-# Fedora WSL Dev Terminal
+# AXiZ Dev Terminal
 
-Terminal de desarrollo para Fedora en WSL, con Zsh, Starship, Catppuccin Mocha, JetBrainsMono Nerd Font y herramientas modernas de línea de comandos. Un solo punto de entrada para instalar, archivos independientes para mantener y personalizar.
+**Architecture · Cloud · AI · Platforms**
 
-![Vista ilustrativa de Fedora WSL Dev Terminal](assets/preview.png)
+Entorno de ingeniería para **Fedora WSL + Windows Terminal**, con branding AXiZ, Zsh, Starship, temas coordinados y workspaces tmux bajo demanda. Un solo punto de entrada, recursos modulares, instalación reproducible de los componentes upstream fijados y restauración conservadora.
 
-*La imagen es una ilustración generada del diseño objetivo, no una captura de una ejecución real. El prompt muestra los módulos que correspondan al directorio y al entorno activo.*
+![Axiz Standard: concepto visual](assets/preview-standard.png)
 
-## Características
+> Las tres imágenes de este README son **conceptos ilustrativos generados**, no capturas de la instalación real. El banner de producción es texto Unicode Braille generado a partir del logotipo suministrado; el tamaño, las métricas y las versiones de los programas dependen del equipo. Las TUIs conservan sus interfaces reales.
+
+## 1. Qué incluye
 
 | Componente | Función |
 |---|---|
-| Zsh + autosuggestions + syntax highlighting | Historial compartido, completado, sugerencias y resaltado interactivo. |
-| Starship + Catppuccin Mocha | Prompt en dos líneas, Git, versiones de lenguajes, entorno virtual, hora y contexto local cloud. |
-| eza | Listados con iconos, información Git y árbol de directorios. |
-| bat | Lectura de código con resaltado de sintaxis. |
-| fzf + fd + ripgrep | Búsqueda y selección interactiva de archivos, carpetas y comandos. |
-| zoxide | Navegación inteligente entre directorios. |
-| JetBrainsMono Nerd Font Mono | Tipografía e iconos para Fedora y, cuando sea posible, Windows. |
-| Windows Terminal | Perfil separado `Fedora Dev (nombre de distro)` con el esquema de colores y la fuente, sin alterar `settings.json` ni el perfil predeterminado. |
+| Axiz CLI y banner | Menú fzf, logo AXiZ con la i roja, información local y workspaces. |
+| Windows Terminal + JetBrainsMono Nerd Font Mono | Perfil independiente, colores, iconos y opacidad 96 %. |
+| Starship + Zsh | Prompt de dos líneas, contexto Git, Python, Node.js, Java, Go, Rust, .NET, AWS, Kubernetes, Terraform, hora, tiempo y estado del último comando. |
+| Fastfetch | Resumen del sistema real, sin IP local ni datos inventados. |
+| tmux | Sesiones persistentes por proyecto y modo; paneles adaptados a la ventana. |
+| LazyGit, btop, Yazi, Neovim | Git, monitor de recursos, explorador y editor dentro de la terminal. |
+| Atuin, fzf, zoxide, eza, bat, ripgrep, fd | Historial local, búsqueda, navegación, iconos y lectura de código. |
+| Git Delta, direnv, jq, yq, gh, Glow, Hyperfine, tldr, Gum | Utilidades de desarrollo, automatización y productividad. |
+| Lazydocker, K9s | Operaciones con Docker y Kubernetes; K9s es opcional en la instalación. |
 
-## Requisitos
+El instalador **no** instala motores Docker, clústeres, AWS CLI, kubectl, Terraform ni SDK de lenguajes. Si ya los tienes, el prompt los utiliza cuando corresponde. Tampoco reemplaza tu configuración de Neovim, Git, tmux, Yazi, btop o LazyGit por defecto: las invocaciones `axiz` usan configuraciones propias (Neovim conserva la personal).
 
-- Fedora en WSL (no una máquina Linux convencional); x86_64 o aarch64.
-- Una versión soportada de Fedora con DNF, repositorios accesibles y Python 3.11+ disponible mediante DNF. Fedora 44 es la distribución de referencia del workflow; las demás versiones requieren verificación.
-- Usuario Linux normal con acceso a `sudo`, red HTTPS y espacio libre en el directorio personal.
-- Para automatizar el aspecto en Windows: Windows Terminal instalado, WSL interop habilitado, `powershell.exe`, `wslpath` y acceso a `%LOCALAPPDATA%`.
-- Git para clonar (o descarga el ZIP y extráelo). No se requiere Docker, un gestor de plugins Zsh, ni un entorno de desarrollo para la instalación.
+## 2. Requisitos
 
-## Instalación
+- Fedora en WSL, x86_64 o aarch64; una versión soportada con repositorios DNF activos. Fedora 44 es la referencia de CI; otras versiones deben probarse.
+- Usuario normal con `sudo`, red HTTPS, Python 3.11+ disponible mediante DNF y espacio en el directorio personal.
+- Para el perfil visual automático: Windows Terminal instalado, WSL interop, `powershell.exe`, `wslpath` y acceso a `%LOCALAPPDATA%`.
+- Fuente JetBrainsMono Nerd Font Mono para glifos e iconos. Los caracteres Braille del logo necesitan un terminal Unicode.
 
-Después de publicar el repositorio en GitHub:
+## 3. Instalación y actualización desde v1.0.0
+
+Después de publicar el repositorio:
 
 ```bash
-git clone https://github.com/TU_USUARIO/fedora-wsl-dev-terminal.git
-cd fedora-wsl-dev-terminal
-bash install.sh
+git clone https://github.com/TU_USUARIO/axiz-dev-terminal.git
+cd axiz-dev-terminal
+bash install.sh --with-cloud
 ```
 
-Si tienes el ZIP, extráelo y ejecuta `bash install.sh` dentro de la carpeta `fedora-wsl-dev-terminal`. **No ejecutes el instalador con sudo**; lo invocará solo para las operaciones que lo necesitan.
+Si descargas el ZIP, extráelo y ejecuta el mismo `install.sh`. **No uses `sudo bash install.sh`.** El instalador solicita sudo únicamente para DNF y el cambio de shell de inicio.
 
 | Opción | Resultado |
 |---|---|
-| `bash install.sh` | Configuración completa; intenta establecer Zsh como shell de inicio. |
-| `bash install.sh --keep-shell` | Conserva la shell de inicio. El perfil Fedora Dev abre Zsh explícitamente. |
-| `bash install.sh --skip-windows` | No modifica Windows; instala Fedora, descarga fuentes Linux y prepara el JSON manual. |
-| `bash install.sh --keep-shell --skip-windows` | Solo configuración Linux, sin cambio de shell de inicio. |
-| `bash install.sh --help` | Ayuda sin efectos. |
+| `bash install.sh` | Base + herramientas adicionales de desarrollo, incluyendo LazyGit, Yazi y Lazydocker. |
+| `bash install.sh --with-cloud` | Lo anterior, intentando además instalar K9s mediante DNF. |
+| `bash install.sh --minimal` | Base + Fastfetch, tmux y btop; omite instalación de extras, conserva los ya existentes. |
+| `bash install.sh --keep-shell` | No cambia la shell de inicio de sesión. |
+| `bash install.sh --skip-windows` | No modifica Windows; descarga fuente para Linux y genera el JSON manual. |
+| `bash install.sh --help` | Ayuda sin modificaciones. |
 
-El instalador distingue las fases Linux y Windows. Un error de paquetes o Starship detiene el proceso; si falla una descarga de fuentes o la interoperabilidad Windows, informa el estado y conserva la configuración que pudo completar. No inicia ni detiene WSL o Windows Terminal.
+Las opciones pueden combinarse. Primero se intentan los paquetes DNF; LazyGit, Lazydocker y Yazi tienen fallback upstream fijado por versión y SHA-256 si el comando no existe. Los demás extras son dependientes del repositorio Fedora y su arquitectura. Un fallo de un extra se informa; no impide utilizar los componentes base. `axiz doctor` permite identificar faltantes. Las previsualizaciones de archivos/imágenes en Yazi dependen además de sus utilidades auxiliares y del protocolo gráfico disponible en tu terminal.
 
-### Instalar desde GitHub Releases
+**Migración v1.0.0:** ejecuta el nuevo instalador sobre la instalación existente. No necesitas desinstalar primero. Se conservan los mismos directorios `fedora-dev-terminal` y el GUID del perfil Windows (ahora **Axiz Dev (tu distribución)**). Se reemplaza únicamente el bloque gestionado de `.zshrc`, con respaldos. Si ya existe un `~/.local/bin/axiz` ajeno a este proyecto, se rechaza la instalación en vez de sobrescribirlo.
 
-Una vez publicado un tag `v1.0.0`, el workflow genera `fedora-wsl-dev-terminal-v1.0.0.sh` y su `.sha256`. Descarga ambos desde la sección Releases, revisa la versión y verifica la integridad antes de ejecutar:
-
-```bash
-sha256sum -c fedora-wsl-dev-terminal-v1.0.0.sh.sha256
-bash fedora-wsl-dev-terminal-v1.0.0.sh
-```
-
-Este archivo contiene los módulos y configuraciones del repositorio; no descarga código del propio repositorio en tiempo de ejecución. Sí usa DNF y descarga las dependencias externas necesarias. Las fuentes y los binarios no están incluidos. Conserva el instalador o el repositorio para poder restaurar los cambios más adelante.
-
-### Primer uso
-
-Abre el selector de perfiles de Windows Terminal y elige **Fedora Dev (tu distribución)**. Si ya tenías una sesión abierta, ejecuta `zsh` para probar la configuración Linux. Si los iconos no aparecen, cierra Windows Terminal después de finalizar tus sesiones y vuelve a abrirlo; revisa que el perfil utilice `JetBrainsMono Nerd Font Mono`.
+### Instalador autocontenido (GitHub Releases)
 
 ```bash
-ll                  # listado detallado e iconos
-la                  # incluye archivos ocultos
-lt                  # árbol de directorios
-bat README.md       # lectura con resaltado
-rg 'starship'       # buscar texto en el proyecto
-fd '\.py$'          # localizar archivos Python
-z parte-del-nombre  # navegar a un directorio visitado
-zi                  # selección interactiva de directorios
+sha256sum -c axiz-dev-terminal-v1.1.0.sh.sha256
+bash axiz-dev-terminal-v1.1.0.sh --with-cloud
 ```
 
-- `Ctrl+R`: historial con búsqueda interactiva.
-- `Ctrl+T`: archivos con vista previa de bat; `Alt+C`: directorios.
-- En Zsh, las sugerencias suelen aceptarse con la flecha derecha; el resaltado ayuda a distinguir comandos y argumentos.
+La extracción temporal contiene los scripts/configuraciones, no los binarios ni fuentes. Todo lo necesario para la CLI y sus layouts se instala en almacenamiento persistente; puedes eliminar el ZIP o la copia temporal después. Conserva una copia del release/repositorio para restaurar cambios. El checksum verifica integridad; verifica también la procedencia del release antes de ejecutarlo.
 
-Los alias personales existentes se conservan. AWS, Kubernetes y Terraform se muestran solo cuando el contexto local y la configuración lo permiten; **no se instalan sus CLI ni SDK de lenguajes, ni se realizan consultas cloud desde el prompt**.
+## 4. Primer uso: Standard
 
-## Arquitectura del repositorio
+Abre el perfil **Axiz Dev (tu distribución)** en Windows Terminal. Si ya estás dentro de Fedora, prueba `zsh` o abre una nueva pestaña. El logo, Fastfetch y el prompt se muestran en el inicio interactivo; no se ejecuta el banner dentro de cada pane de tmux, por SSH ni en scripts no interactivos. En terminales bajas se reduce la información de inicio.
+
+```bash
+axiz --version
+axiz doctor
+axiz banner
+axiz info --full
+axiz                  # menú interactivo mediante fzf
+```
+
+Si necesitas volver a mostrar el logo, ejecuta `axiz banner`. El logotipo se imprime con Unicode/ANSI, sin imágenes incrustadas. `tools/build-banner.py` permite regenerar el arte a partir de `assets/axiz-logo.webp` (Pillow solo para mantener el banner, no para instalarlo).
+
+## 5. Workspaces
+
+![Axiz Workspace: concepto de paneles](assets/preview-workspace.png)
+
+Ejecuta los comandos desde un proyecto o pasa la ruta de un proyecto existente. Cada modo conserva una sesión tmux identificada por modo y ruta; repetir el comando recupera esa sesión sin duplicarla. Se utiliza un servidor aislado por tema para no modificar tus sesiones tmux personales.
+
+| Comando | Paneles principales | Ventanas adicionales |
+|---|---|---|
+| `axiz workspace` | LazyGit + btop + shell; logo superior dedicado si hay suficiente altura | Archivos, logs, cloud |
+| `axiz dev` | Neovim + LazyGit + shell | Archivos, pruebas/terminal |
+| `axiz cloud` | Shell de infraestructura + panel de instrucciones K9s + shell | Infra y logs |
+| `axiz ops` | btop + panel de instrucciones Docker + logs/shell | Shell y archivos |
+
+```bash
+cd ~/proyectos/mi-proyecto
+axiz workspace
+# Otra sesión:
+axiz dev ~/proyectos/otro-proyecto
+# Solicitud explícita de interfaces conectadas:
+axiz cloud --live     # inicia K9s si está instalado y el contexto es válido
+axiz ops --live       # inicia Lazydocker si está instalado y el daemon es accesible
+axiz sessions         # sesiones del tema actual
+axiz workspace --detached   # crear sesión sin adjuntar cliente
+```
+
+- Por defecto, K9s/Lazydocker no se conectan al abrir un layout. En su panel aparece una instrucción; tú decides ejecutar `k9s`/`lazydocker`. La opción `--live` aplica al crear una sesión nueva; en una sesión ya existente puedes ejecutar las herramientas manualmente. No se inicia sesión AWS, no se invoca Terraform apply, ni se lanzan cambios al clúster.
+- Para `workspace`/`ops`/`cloud`, se necesitan aproximadamente **164 columnas y 40 filas** para el layout multipanel; `dev` admite desde 140 columnas y 40 filas. El banner dedicado de workspace requiere al menos 62 filas. Por debajo se crean ventanas independientes con nombres de las herramientas, evitando paneles ilegibles. La distribución se decide al crear la sesión; tmux permite cambiarla después.
+- Si una herramienta falta o finaliza, su pane vuelve a una shell. LazyGit necesita un repositorio Git para mostrar un proyecto. btop muestra solo los recursos expuestos por WSL; no se garantiza GPU o sensores de Windows.
+- Si ya estás en un tmux, sal/detach primero para abrir otro workspace, evitando sesiones anidadas.
+
+| Atajo | Acción |
+|---|---|
+| `Ctrl+B` y flechas | Seleccionar pane. |
+| `Ctrl+B` y `Z` | Maximizar o restaurar pane. |
+| `Ctrl+B` y `%` / `"` | Dividir pane. |
+| `Ctrl+B` y `N` / `P` | Cambiar ventana. |
+| `Ctrl+B` y `D` | Desconectar sin cerrar la sesión. |
+| `Ctrl+B` y `W` | Seleccionar ventana/sesión. |
+
+Para terminar una sesión completa, cierra sus panes o usa `Ctrl+B`, `:` y `kill-session` **solo cuando hayas guardado tu trabajo**. El instalador/desinstalador no termina tus sesiones ni procesos.
+
+## 6. Cloud, programación y comandos
+
+![Axiz Cloud: concepto ilustrativo](assets/preview-cloud.png)
+
+| Comando | Acción |
+|---|---|
+| `axiz git` | LazyGit con tema Axiz. |
+| `axiz monitor` | btop con tema Axiz. |
+| `axiz files` | Yazi con tema Axiz. |
+| `axiz editor` | Neovim con tu configuración personal. |
+| `axiz kube` | K9s (acción explícita de acceso a Kubernetes). |
+| `axiz docker` | Lazydocker (acción explícita de acceso al daemon configurado). |
+| `axiz delta diff` / `axiz delta log -p` | Git Delta solo para esa invocación; no cambia `~/.gitconfig`. |
+| `axiz doctor` | Comprueba disponibilidad de herramientas; falta de una base devuelve error. |
+| `axiz theme` | Ver tema activo y opciones. |
+| `axiz update /ruta/checkout` | Ejecuta el instalador de una copia local que tú revisaste. |
+| `axiz help` | Lista de comandos y opciones. |
+
+El prompt muestra los módulos de runtimes instalados cuando se detecta un proyecto compatible; perfiles AWS y contextos Kubernetes se leen localmente. Se resalta `PROD` cuando el nombre coincide con `production_pattern`, por defecto `prod`, `production` o `prd` como tokens. Esto es un **aviso visual basado en nombres**, no un control de autorización ni garantía de que se detecten todos los ambientes productivos; configura el patrón de tu organización. No muestra credenciales en el banner.
+
+Usa también:
+
+```bash
+ll; lt                   # archivos con iconos / árbol
+bat README.md            # código / configuración resaltados
+rg 'class ' src          # búsqueda de contenido
+z nombre                 # navegación por directorios visitados
+zi                       # navegación interactiva
+```
+
+`Ctrl+R`: Atuin local si está disponible y activo, fzf si no. `Ctrl+T`: archivos con preview de bat; `Alt+C`: directorios. `Atuin` usa un perfil Axiz y base local aislados, sin auto-sync ni update-check; una integración personal preexistente detectada no se sustituye. No se importa ni elimina tu historial anterior. Los filtros de secretos son una defensa adicional, no garantizan que ninguna credencial llegue al historial; evita escribir credenciales literales. `direnv` se instala pero su hook es **opt-in**; el instalador nunca ejecuta `direnv allow`.
+
+## 7. Temas y personalización
+
+```bash
+axiz theme catppuccin-mocha   # predeterminado
+axiz theme axiz-dark          # grafito / rojo y violeta Axiz
+axiz theme tokyo-night        # azul oscuro / violeta
+exec zsh                      # cargar tema en la shell
+```
+
+Los temas coordinan Starship, fzf y las invocaciones Axiz de tmux, LazyGit, btop y Yazi. La selección se guarda localmente. Cada tema usa un servidor tmux separado: vuelve al tema anterior para recuperar sus sesiones. Windows Terminal registra los tres esquemas (`Catppuccin Mocha (Fedora Dev)`, `Axiz Dark (Axiz Dev)`, `Tokyo Night (Axiz Dev)`); selecciona el esquema correspondiente manualmente en la apariencia de tu perfil si cambias el tema. El banner mantiene siempre los colores de la marca. Los programas que ejecutes fuera de `axiz` usan su configuración habitual.
+
+La instalación vive en `${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal`. Para preferencias personales permanentes, crea `axiz/user.toml` allí, solo con los valores que quieras sobrescribir:
+
+```toml
+banner = true
+system_info = true
+atuin = true
+direnv = false
+production_pattern = '(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
+```
+
+Por ejemplo, cambia `direnv = true` para activar el hook en una nueva shell y luego autoriza `.envrc` individualmente tras revisarlo. Para omitir el banner temporalmente: `AXIZ_NO_BANNER=1 AXIZ_NO_INFO=1 zsh`. Las preferencias `axiz/user.toml` y `axiz/theme` no se sobrescriben ni empaquetan en releases.
+
+Para contribuir al proyecto, edita los archivos base `config/starship.toml`, `config/tmux/axiz.conf`, `config/lazygit/config.yml`, `config/btop/` y `config/yazi/`, y ejecuta `python3 tools/build-themes.py` para generar las variantes de `themes/` y Windows. Revisa y versiona tanto los archivos base como los generados.
+
+## 8. Arquitectura
 
 ```text
-fedora-wsl-dev-terminal/
-├── install.sh                        # Orquestación y opciones
-├── uninstall.sh                      # Rollback seguro
-├── VERSION                           # Versión del proyecto
-├── scripts/
-│   ├── common.sh                     # Entorno, logging y verificación SHA-256
-│   ├── backup.sh                     # Respaldos y registro por ejecución
-│   ├── packages.sh                   # DNF y dependencias
-│   ├── prompt.sh                     # Instalar/validar Starship
-│   ├── shell.sh                      # Configurar Zsh y shell de inicio
-│   ├── fonts.sh                      # Descargar fuentes y caché Linux
-│   ├── windows.sh                    # Puente WSL/Windows
-│   ├── report.sh                     # Informe y recuperación
-│   ├── configure_linux.py            # Escritura segura y manifiesto Linux
-│   ├── extract_fonts.py              # Extracción de TTF por lista permitida
-│   ├── windows_bridge.py             # Perfil JSON y GUID estable
-│   └── rollback.py                   # Restauración con comprobación de integridad
-├── config/
-│   ├── versions.env                  # Versiones y SHA-256 externos
-│   ├── starship.toml                 # Prompt y paleta
-│   ├── zsh/
-│   │   ├── fedora-dev.zsh             # Shell y plugins
-│   │   └── aliases.zsh                # Alias independientes
-│   └── windows/
-│       ├── install-font.ps1          # Registro de fuentes por usuario Windows
-│       ├── profile.template.json     # Apariencia del perfil
-│       └── catppuccin-mocha.json      # Esquema de colores
-├── tools/build-release.py            # Genera el .sh autocontenido
-├── tests/                            # Pruebas Python, Bats y validaciones
-├── docs/WSL-TEST.md                   # Aceptación manual en WSL
-├── assets/preview.png                # Vista ilustrativa
-├── .github/workflows/                 # CI y publicación de releases
-├── README.md
-├── CHANGELOG.md
-├── THIRD_PARTY.md
-└── LICENSE
+axiz-dev-terminal/
+├── install.sh / uninstall.sh     # Orquestación y rollback
+├── VERSION / CHANGELOG.md
+├── bin/axiz                      # CLI Python 3 (stdlib)
+├── scripts/                      # DNF, upstream, respaldos, Windows, validación
+├── config/                       # Recursos base y branding
+│   ├── axiz/                     # Banner Braille y ajustes por defecto
+│   ├── fastfetch/ atuin/ delta/
+│   ├── tmux/ lazygit/ btop/ yazi/
+│   ├── zsh/ windows/ starship.toml
+│   └── versions.env              # Versiones y SHA-256 upstream
+├── themes/                       # Configs generadas por tema
+├── layouts/                      # JSON declarativo de los cuatro workspaces
+├── tools/                        # Build de release, temas y logo
+├── tests/                        # Unitarias y smoke tmux
+├── docs/                         # Aceptación WSL y estado de validación
+├── assets/                       # Logo suministrado e ilustraciones
+└── .github/workflows/             # CI y release por tag
 ```
 
-Flujo: validar entorno → respaldar → DNF → Starship y validación → Zsh → fuentes → perfil Windows → informe. Los módulos Bash se cargan únicamente desde `install.sh`; no es necesario ejecutarlos individualmente. Python 3 (biblioteca estándar) se usa para modificar JSON y archivos de configuración de forma controlada. No se necesita instalar paquetes de pip.
+El código es MIT; el branding Axiz no implica otorgar licencia sobre marcas. Consulta `BRANDING.md` antes de publicar públicamente y `THIRD_PARTY.md` para fuentes y licencias upstream.
 
-## Personalizar y actualizar
+## 9. Seguridad, actualización y rollback
 
-Edita `config/starship.toml`, `config/zsh/aliases.zsh`, `config/zsh/fedora-dev.zsh` o `config/windows/` y vuelve a ejecutar `bash install.sh`. El instalador copia esos recursos a tu directorio personal y respalda las versiones anteriores. Conserva tus cambios duraderos en los archivos fuente (por ejemplo, en un fork). No uses `git pull` sin revisar qué cambios se aplicarán a tu shell.
-
-Versiones de Starship y Nerd Fonts: revisa `config/versions.env`. Para cambiar una versión externa, actualiza conjuntamente la versión y los hashes de cada arquitectura/archivo desde el release oficial y ejecuta las pruebas. El instalador verifica SHA-256 antes de extraer nuevos archivos; conserva Starship si ya existe una versión igual o superior y reutiliza la caché de fuentes de la versión registrada. Los paquetes DNF siguen la versión de los repositorios de tu Fedora; por tanto, no son totalmente reproducibles entre distintas versiones de Fedora.
-
-No se ejecuta `curl | sh`. El instalador tampoco modifica políticas de ejecución de PowerShell, instala CLI cloud o cambia el archivo principal de Windows Terminal.
-
-## Respaldos, diagnóstico y desinstalación
-
-Por defecto:
-
-| Ruta | Contenido |
-|---|---|
-| `~/.config/fedora-dev-terminal/` | Configuración instalada: `starship.toml`, `shell.zsh`, `aliases.zsh`. |
-| `~/.zshrc` (o `$ZDOTDIR/.zshrc`) | Bloque marcado que carga los recursos. Los enlaces simbólicos existentes se conservan. |
-| `~/.local/state/fedora-dev-terminal/backups/` | Respaldos con fecha, manifiestos, logs e informe `LEEME.txt`. |
-| `~/.local/share/fonts/fedora-dev-terminal/` | Fuentes instaladas para Linux. |
-| `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\FedoraWslDev\` | Fragmento JSON por usuario/distribución, con GUID estable. |
-
-Las rutas XDG personalizadas se respetan si son absolutas. No ejecutes instalación y desinstalación simultáneamente.
+- DNF y cambio de shell son las únicas operaciones que usan sudo. Fuentes, Starship, binarios fallback y configuración son por usuario. No se habilita ningún repositorio adicional (Copr u otros) automáticamente.
+- Los assets externos fijados se verifican SHA-256 antes de extraer. Los archivos tar/zip del fallback solo aportan binarios explícitamente permitidos; no se ejecuta un instalador remoto con `curl | bash`.
+- Los archivos cambiados se respaldan en `${XDG_STATE_HOME:-$HOME/.local/state}/fedora-dev-terminal/backups/`. Se registra `linux-manifest.json`, recibo Windows y `LEEME.txt`.
+- Reinstalar actualiza solo recursos gestionados; el bloque `.zshrc` no se duplica. Un rollback comprueba los hashes y se detiene si detecta modificaciones posteriores, sin sobrescribir el archivo en conflicto. Puede haber restaurado otros recursos antes de encontrarlo; conserva los respaldos y es reintentable.
+- No se eliminan paquetes DNF, fuentes, historial Atuin ni configuraciones personales; se revierten los binarios fallback que instaló Axiz si no fueron modificados. Las sesiones tmux en ejecución no se cierran; guarda tu trabajo y termina las sesiones antes de desinstalar.
 
 ```bash
-bash uninstall.sh           # Revierte las ejecuciones registradas por este repositorio
-bash uninstall.sh --latest  # Revierte solo la última ejecución pendiente
+# Actualizar desde un checkout local revisado:
+git pull --ff-only
+bash install.sh --with-cloud
+# O desde otra ubicación:
+axiz update /ruta/axiz-dev-terminal --with-cloud
+# Revertir solo la última ejecución:
+bash uninstall.sh --latest
+# Revertir todas las instalaciones registradas (incluyendo v1.0.0):
+bash uninstall.sh
+# Equivalente con el release autocontenido:
+bash axiz-dev-terminal-v1.1.0.sh --uninstall --latest
 ```
 
-Con el release autocontenido:
+## 10. Desarrollo, CI y publicación
 
 ```bash
-bash fedora-wsl-dev-terminal-v1.0.0.sh --uninstall
-```
-
-El rollback conserva los respaldos, paquetes DNF, fuentes Linux/Windows e historial (pueden ser compartidos con otros proyectos). Revierte los archivos registrados, el binario Starship si lo instaló o reemplazó el proyecto, la shell de inicio y el fragmento de Windows que el instalador modificó. Si un archivo cambió desde la instalación, se detiene sin sobrescribirlo; algunos pasos anteriores pueden haberse restaurado. Revisa los manifiestos, conserva tus ediciones y resuelve el conflicto manualmente. En una migración desde el instalador monolítico anterior, solo se revierten las ejecuciones registradas por este repositorio; las modificaciones de la versión anterior requieren sus propias instrucciones de respaldo.
-
-Si Windows no está accesible, consulta `LEEME.txt`, `windows-terminal-fragment.json` y `windows-font-install.log` (cuando exista) en el respaldo más reciente. Puedes copiar manualmente el fragmento al directorio indicado e instalar los cuatro TTF desde el Explorador de Windows. No compartas los respaldos en GitHub: pueden contener rutas y configuraciones personales.
-
-## Desarrollo, CI y releases
-
-Ejecuta las pruebas locales (Python 3.11+, Bash; instala Zsh, Bats, ShellCheck y shfmt si deseas todas las comprobaciones):
-
-```bash
+python3 tools/build-themes.py
 bash tests/validate.sh
-shellcheck -x --severity=error install.sh uninstall.sh tests/validate.sh
+bash tests/tmux-smoke.sh          # requiere zsh y tmux
 python3 tools/build-release.py
+(cd dist && sha256sum -c *.sha256)
 ```
 
-El workflow `CI` realiza pruebas unitarias sin modificar la máquina, validación de Bash/Zsh, análisis de ShellCheck a nivel de error, parseo de shfmt, build reproducible, comprobación en contenedor Fedora 44 y parseo PowerShell en un runner Windows. El contenedor no es WSL y el parser PowerShell no instala fuentes. Consulta [la lista de aceptación WSL](docs/WSL-TEST.md) para la prueba real que queda pendiente.
+CI incluye validación Bash/Zsh/Python, pruebas Bats, smoke tmux con TUIs simuladas, comprobaciones de dependencias y configuración en Fedora 44 y parser PowerShell en Windows. El workflow release vuelve a ejecutar CI antes de publicar al crear un tag `v1.1.0` que coincida con `VERSION`.
 
-La licencia propuesta es MIT, con créditos y dependencias en [THIRD_PARTY.md](THIRD_PARTY.md). Para publicar, crea un repositorio vacío, inicializa Git y sube la rama `main`:
-
-```bash
-git init -b main
-git add .
-git commit -m 'Initial release: Fedora WSL Dev Terminal'
-git remote add origin https://github.com/TU_USUARIO/fedora-wsl-dev-terminal.git
-git push -u origin main
-```
-
-Cuando CI y la prueba real WSL hayan pasado, crea un tag coherente con `VERSION`:
-
-```bash
-git tag -a v1.0.0 -m 'Fedora WSL Dev Terminal v1.0.0'
-git push origin v1.0.0
-```
-
-`release.yml` vuelve a ejecutar CI, valida que el tag coincida con `VERSION`, genera el instalador con checksum y lo publica en GitHub Releases. El workflow no sobrescribe releases existentes. `dist/` es un resultado generado y no se versiona. Para distribuir una versión nueva, actualiza `VERSION`, `CHANGELOG.md` y las referencias de ejemplo y crea un nuevo tag.
+La verificación automatizada local fue **25/25 pruebas Python aprobadas**, sintaxis Bash y build autocontenido reproducible. Zsh real, Bats, ShellCheck, shfmt, ejecución real de tmux/Starship/Fastfetch y el entorno Windows/WSL quedan pendientes de CI y aceptación manual (`docs/WSL-TEST.md`, `docs/VALIDATION.md`).

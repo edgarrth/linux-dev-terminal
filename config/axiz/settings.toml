@@ -1,0 +1,8 @@
+# Copy only the values you wish to change to axiz/user.toml. Reinstall preserves user.toml.
+banner = true
+system_info = true
+atuin = true
+direnv = false
+production_pattern = '(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
+# The banner is drawn from the supplied AXiZ logo; the i occupies these columns (0-based).
+red_columns = [26, 33]

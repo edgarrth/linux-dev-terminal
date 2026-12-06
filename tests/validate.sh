@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-for file in install.sh uninstall.sh scripts/*.sh tests/validate.sh; do bash -n "$file"; done
+for file in install.sh uninstall.sh scripts/*.sh tests/*.sh; do bash -n "$file"; done
 if command -v zsh >/dev/null; then
   for file in config/zsh/*.zsh; do zsh -n "$file"; done
 else
   printf 'AVISO: zsh no disponible; validacion de sintaxis Zsh omitida.\n'
 fi
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+python3 bin/axiz --version
+python3 bin/axiz help >/dev/null
+python3 bin/axiz banner >/dev/null
 bash install.sh --help >/dev/null
 bash uninstall.sh --help >/dev/null
 if bash install.sh --not-valid >/dev/null 2>&1; then echo 'Error: opcion desconocida aceptada' >&2; exit 1; fi
 python3 tools/build-release.py
-artifact="dist/fedora-wsl-dev-terminal-v$(<VERSION).sh"
+artifact="dist/axiz-dev-terminal-v$(<VERSION).sh"
 bash -n "$artifact"
 bash "$artifact" --help >/dev/null
 bash "$artifact" --uninstall --help >/dev/null

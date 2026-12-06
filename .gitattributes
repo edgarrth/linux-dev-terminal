@@ -7,3 +7,6 @@
 *.yml text eol=lf
 *.ps1 text eol=lf
 *.png binary
+
+bin/axiz text eol=lf
+*.webp binary
