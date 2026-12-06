@@ -21,10 +21,10 @@ for tool in lazygit btop yazi nvim k9s lazydocker; do
   chmod +x "$work/fakebin/$tool"
 done
 export PATH="$work/fakebin:$PATH"
-python3 bin/axiz workspace "$work/project with spaces" --detached
+python3 bin/axiz dev "$work/project with spaces" --detached
 name=$(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions -F '#S')
-[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:workspace" | wc -l) -eq 4 ]]
-python3 bin/axiz workspace "$work/project with spaces" --detached
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:code" | wc -l) -eq 3 ]]
+python3 bin/axiz dev "$work/project with spaces" --detached
 [[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions | wc -l) -eq 1 ]]
 export COLUMNS=80 LINES=24
 python3 bin/axiz cloud "$work/project with spaces" --detached

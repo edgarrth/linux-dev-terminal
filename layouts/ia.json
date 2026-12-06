@@ -1,0 +1,1 @@
+{"name":"models","primary":"model-explorer","windows":[["serving","ai-serving"],["playground","ai-compare"],["agents","ai-agents"],["evals","ai-evals"],["training","ai-training"],["gpu","ai-gpu"],["terminal","shell"]]}

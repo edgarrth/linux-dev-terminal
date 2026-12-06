@@ -8,17 +8,17 @@ typeset -U path
 path=("$HOME/.local/bin" $path)
 export PATH
 # Axiz selection is data, not a sourced script; validate names against allowlist.
-_axiz_theme=catppuccin-mocha
+_axiz_theme=axiz-dark
 if [[ -r "$FEDORA_DEV_TERMINAL_DIR/axiz/theme" ]]; then
   read -r _axiz_theme < "$FEDORA_DEV_TERMINAL_DIR/axiz/theme"
 fi
 case "$_axiz_theme" in
   catppuccin-mocha|axiz-dark|tokyo-night) ;;
-  *) _axiz_theme=catppuccin-mocha ;;
+  *) _axiz_theme=axiz-dark ;;
 esac
 export STARSHIP_CONFIG="$FEDORA_DEV_TERMINAL_DIR/themes/$_axiz_theme/starship.toml"
 [[ -r "$STARSHIP_CONFIG" ]] || export STARSHIP_CONFIG="$FEDORA_DEV_TERMINAL_DIR/starship.toml"
-AXIZ_THEME="$_axiz_theme"
+export AXIZ_THEME="$_axiz_theme"
 unset _axiz_theme
 export VIRTUAL_ENV_DISABLE_PROMPT=1
 
@@ -100,6 +100,39 @@ fi
 
 if (( $+commands[starship] )); then
   eval "$(starship init zsh)"
+fi
+
+# ZLE shortcuts are active at the shell prompt, not inside an application.
+# Keep an unfinished command intact: run a workspace only from an empty buffer.
+_axiz_open() {
+  if [[ -n "$BUFFER" ]]; then
+    zle -M 'AXiZ: termina o limpia el comando actual antes de cambiar de layout.'
+    return
+  fi
+  BUFFER="axiz $1"
+  zle accept-line
+}
+_axiz_home() { _axiz_open home; }
+_axiz_dev() { _axiz_open dev; }
+_axiz_docker() { _axiz_open docker; }
+_axiz_kube() { _axiz_open kube; }
+_axiz_cloud() { _axiz_open cloud; }
+_axiz_db() { _axiz_open db; }
+_axiz_api() { _axiz_open api; }
+_axiz_ia() { _axiz_open ia; }
+_axiz_system() { _axiz_open system; }
+_axiz_menu() { _axiz_open ''; }
+if [[ -x "$HOME/.local/bin/axiz" ]] && "$HOME/.local/bin/axiz" setting hotkeys; then
+  typeset -a _axiz_widgets=(home dev docker kube cloud db api ia system)
+  for (( _axiz_i=1; _axiz_i<=${#_axiz_widgets}; _axiz_i++ )); do
+    _axiz_widget="_axiz_${_axiz_widgets[_axiz_i]}"
+    zle -N "$_axiz_widget"
+    bindkey "^[$((_axiz_i-1))" "$_axiz_widget"
+  done
+  zle -N _axiz_menu
+  bindkey '^[m' _axiz_menu
+  bindkey '^[M' _axiz_menu
+  unset _axiz_widgets _axiz_widget _axiz_i
 fi
 
 # Debe cargarse despues de los widgets/integraciones anteriores.

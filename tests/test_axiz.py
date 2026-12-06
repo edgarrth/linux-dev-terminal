@@ -1,4 +1,4 @@
-"""New v1.1 tests: isolated homes, mocked processes, no real cloud or installation."""
+"""AXiZ CLI tests: isolated homes, mocked processes, no real cloud or installation."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -60,10 +60,10 @@ class AxizTests(unittest.TestCase):
     def test_persistent_install_and_version(self):
         self.configure()
         self.assertTrue(os.access(self.bin/'axiz', os.X_OK))
-        self.assertEqual(self.cli('--version').stdout.strip(), 'Axiz Dev Terminal 1.1.0')
-        self.assertIn('workspace', self.cli('help').stdout)
+        self.assertEqual(self.cli('--version').stdout.strip(), 'Axiz Dev Terminal 1.2.0')
+        self.assertIn('AI Engineering', self.cli('help').stdout)
         self.assertIn('AXIZ ENGINEERING WORKSPACE', self.cli('banner').stdout)
-        self.assertTrue((self.config/'layouts/workspace.json').is_file())
+        self.assertTrue((self.config/'layouts/ia.json').is_file())
         self.assertTrue((self.config/'themes/tokyo-night/starship.toml').is_file())
         rollback.restore_linux(self.backup)
         self.assertFalse((self.bin/'axiz').exists())
@@ -71,11 +71,11 @@ class AxizTests(unittest.TestCase):
     def test_user_settings_theme_preserved_on_reinstall(self):
         self.configure()
         override = self.config/'axiz/user.toml'
-        override.write_text('banner = false\nsystem_info = false\n')
+        override.write_text('banner = false\nsystem_info = false\nshortcuts = false\n')
         self.assertEqual(self.cli('theme','tokyo-night').returncode, 0)
         self.assertEqual(self.cli('startup').stdout, '')
         self.configure(self.root/'backup2')
-        self.assertEqual(override.read_text(), 'banner = false\nsystem_info = false\n')
+        self.assertEqual(override.read_text(), 'banner = false\nsystem_info = false\nshortcuts = false\n')
         self.assertEqual((self.config/'axiz/theme').read_text().strip(), 'tokyo-night')
         self.assertEqual(json.loads((self.root/'backup2/linux-manifest.json').read_text())['files'], [])
         self.assertEqual(self.cli('theme', '../../etc').returncode, 2)
@@ -139,10 +139,12 @@ class AxizTests(unittest.TestCase):
                 tomllib.loads((directory/file).read_text())
             for file in ['tmux.conf','lazygit.yml','btop.conf','btop.theme','fzf-options.txt']:
                 self.assertTrue((directory/file).is_file())
-        for mode in ('workspace','dev','cloud','ops'):
+        for mode in axiz.MODES:
             layout=axiz.layout_data(mode)
-            self.assertIn(layout['bottom'],('shell','logs'))
-        self.assertTrue(axiz.layout_data('workspace')['header'])
+            self.assertIn(layout['primary'],set(axiz.INSPECTORS)|set(axiz.TOOLS))
+        self.assertEqual(axiz.layout_data('kube')['primary'],'kube-explorer')
+        self.assertEqual(axiz.layout_data('ia')['primary'],'model-explorer')
+        self.assertNotIn('git',axiz.MODES)
 
     def test_workspace_mock_large_layout_and_default_no_cloud_calls(self):
         commands=[]
@@ -154,11 +156,11 @@ class AxizTests(unittest.TestCase):
              patch.object(axiz.shutil,'get_terminal_size',return_value=os.terminal_size((180,65))), \
              patch.object(axiz.subprocess,'run',side_effect=fake_run), \
              contextlib.redirect_stdout(io.StringIO()):
-            axiz.workspace('workspace',self.root,detached=True)
+            axiz.workspace('dev',self.root,detached=True)
             axiz.workspace('cloud',self.root,detached=True)
         self.assertTrue(any('split-window' in c and '-f' in c for c in commands))
-        self.assertTrue(any('kube-hint' in c[-1] for c in commands))
-        self.assertFalse(any(c[-1].endswith(' _pane kube') for c in commands))
+        self.assertTrue(any('aws-explorer' in c[-1] for c in commands))
+        self.assertTrue(all(c[0]=='tmux' for c in commands))
 
     def test_workspace_mock_small_layout_and_session_reuse(self):
         commands=[]

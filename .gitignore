@@ -9,3 +9,10 @@ __pycache__/
 # Personal overrides (never publish or bundle)
 config/axiz/user.toml
 config/axiz/theme
+
+config/axiz/connections.toml
+.venv/
+*.pem
+*.key
+*.p12
+*.kubeconfig

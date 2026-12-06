@@ -1,1 +1,1 @@
-{"left":"editor", "right":"git", "bottom":"shell", "header":false, "windows":[["files","files"],["tests","shell"],["git","git"]]}
+{"name":"code","primary":"editor","windows":[["git","git"],["files","files"],["tests","shell"],["database","database-explorer"]]}

@@ -1,239 +1,453 @@
 # AXiZ Dev Terminal
 
-**Architecture · Cloud · AI · Platforms**
+Entorno de ingeniería para Fedora en WSL. Reúne una terminal de uso diario y ocho espacios de trabajo especializados, con una configuración común de Zsh, Starship y tmux. El banner Unicode reproduce el logotipo de AXiZ Innovation Services S.A.C.
 
-Entorno de ingeniería para **Fedora WSL + Windows Terminal**, con branding AXiZ, Zsh, Starship, temas coordinados y workspaces tmux bajo demanda. Un solo punto de entrada, recursos modulares, instalación reproducible de los componentes upstream fijados y restauración conservadora.
+El proyecto parte de una idea sencilla: abrir Fedora debe seguir siendo rápido. Las herramientas de desarrollo, infraestructura y diagnóstico se abren cuando se necesitan, no al iniciar la shell.
 
-![Axiz Standard: concepto visual](assets/preview-standard.png)
+**Versión:** 1.2.0 · **Plataforma:** Fedora Linux en WSL2 (x86_64 / aarch64) · **Interfaz:** Windows Terminal + Zsh
 
-> Las tres imágenes de este README son **conceptos ilustrativos generados**, no capturas de la instalación real. El banner de producción es texto Unicode Braille generado a partir del logotipo suministrado; el tamaño, las métricas y las versiones de los programas dependen del equipo. Las TUIs conservan sus interfaces reales.
+## Contenido
 
-## 1. Qué incluye
+- [Instalación y actualización](#instalación-y-actualización)
+- [Inicio y navegación](#inicio-y-navegación)
+- [Espacios de trabajo](#espacios-de-trabajo)
+- [Conexiones y configuración](#conexiones-y-configuración)
+- [Seguridad](#seguridad)
+- [Mantenimiento y desinstalación](#mantenimiento-y-desinstalación)
+- [Estructura, pruebas y releases](#estructura-pruebas-y-releases)
 
-| Componente | Función |
-|---|---|
-| Axiz CLI y banner | Menú fzf, logo AXiZ con la i roja, información local y workspaces. |
-| Windows Terminal + JetBrainsMono Nerd Font Mono | Perfil independiente, colores, iconos y opacidad 96 %. |
-| Starship + Zsh | Prompt de dos líneas, contexto Git, Python, Node.js, Java, Go, Rust, .NET, AWS, Kubernetes, Terraform, hora, tiempo y estado del último comando. |
-| Fastfetch | Resumen del sistema real, sin IP local ni datos inventados. |
-| tmux | Sesiones persistentes por proyecto y modo; paneles adaptados a la ventana. |
-| LazyGit, btop, Yazi, Neovim | Git, monitor de recursos, explorador y editor dentro de la terminal. |
-| Atuin, fzf, zoxide, eza, bat, ripgrep, fd | Historial local, búsqueda, navegación, iconos y lectura de código. |
-| Git Delta, direnv, jq, yq, gh, Glow, Hyperfine, tldr, Gum | Utilidades de desarrollo, automatización y productividad. |
-| Lazydocker, K9s | Operaciones con Docker y Kubernetes; K9s es opcional en la instalación. |
+## Instalación y actualización
 
-El instalador **no** instala motores Docker, clústeres, AWS CLI, kubectl, Terraform ni SDK de lenguajes. Si ya los tienes, el prompt los utiliza cuando corresponde. Tampoco reemplaza tu configuración de Neovim, Git, tmux, Yazi, btop o LazyGit por defecto: las invocaciones `axiz` usan configuraciones propias (Neovim conserva la personal).
+### Requisitos
 
-## 2. Requisitos
+- Windows 11 con WSL2 y una distribución Fedora actual que tenga DNF y repositorios activos.
+- Windows Terminal instalado en Windows. La configuración de Linux también funciona sin él, pero no se aplicarán su perfil ni su tipografía.
+- Usuario Linux normal con acceso a `sudo`, conexión a los repositorios de Fedora y GitHub, y Python 3.11 o posterior (el instalador instala Python si hace falta).
+- Para la automatización de la fuente y del perfil de Windows, interoperabilidad WSL y PowerShell habilitados. Los recursos externos que se consulten después deben existir y estar accesibles.
 
-- Fedora en WSL, x86_64 o aarch64; una versión soportada con repositorios DNF activos. Fedora 44 es la referencia de CI; otras versiones deben probarse.
-- Usuario normal con `sudo`, red HTTPS, Python 3.11+ disponible mediante DNF y espacio en el directorio personal.
-- Para el perfil visual automático: Windows Terminal instalado, WSL interop, `powershell.exe`, `wslpath` y acceso a `%LOCALAPPDATA%`.
-- Fuente JetBrainsMono Nerd Font Mono para glifos e iconos. Los caracteres Braille del logo necesitan un terminal Unicode.
+### Instalar desde el repositorio
 
-## 3. Instalación y actualización desde v1.0.0
+Clona o descomprime el código dentro del sistema de archivos de Fedora; por ejemplo, en `~/src/axiz-dev-terminal`. Desde la carpeta del proyecto:
 
-Después de publicar el repositorio:
-
-```bash
-git clone https://github.com/TU_USUARIO/axiz-dev-terminal.git
-cd axiz-dev-terminal
-bash install.sh --with-cloud
+```sh
+bash install.sh --with-clients
 ```
 
-Si descargas el ZIP, extráelo y ejecuta el mismo `install.sh`. **No uses `sudo bash install.sh`.** El instalador solicita sudo únicamente para DNF y el cambio de shell de inicio.
+No ejecutes el instalador completo con `sudo`. El script lo solicita para las operaciones de DNF y el cambio de shell. La opción `--with-clients` añade clientes de usuario distribuidos por PyPI, aislados con `uv tool`. Si prefieres únicamente DNF y los fallbacks verificados, omítela.
 
-| Opción | Resultado |
-|---|---|
-| `bash install.sh` | Base + herramientas adicionales de desarrollo, incluyendo LazyGit, Yazi y Lazydocker. |
-| `bash install.sh --with-cloud` | Lo anterior, intentando además instalar K9s mediante DNF. |
-| `bash install.sh --minimal` | Base + Fastfetch, tmux y btop; omite instalación de extras, conserva los ya existentes. |
-| `bash install.sh --keep-shell` | No cambia la shell de inicio de sesión. |
-| `bash install.sh --skip-windows` | No modifica Windows; descarga fuente para Linux y genera el JSON manual. |
-| `bash install.sh --help` | Ayuda sin modificaciones. |
+| Opción | Comportamiento |
+| --- | --- |
+| Sin opciones | Instala el entorno base e intenta instalar los clientes adicionales disponibles en DNF. |
+| `--with-clients` | Añade Harlequin con adaptadores PostgreSQL y MySQL, Posting, Hugging Face CLI, pgcli y mycli mediante uv. |
+| `--skip-windows` | No modifica Windows; prepara el entorno Linux y la fuente local. |
+| `--keep-shell` | Conserva la shell predeterminada del usuario. El perfil de Windows abre Zsh de forma explícita. |
+| `--minimal` | Instala el entorno base sin intentar todos los paquetes adicionales. Los ocho espacios siguen disponibles; los clientes no instalados se indican al utilizarlos. |
+| `--with-cloud` | Compatibilidad con v1.1: añade clientes AWS y Kubernetes si también se usa `--minimal`. |
+| `--help` | Muestra la ayuda. |
 
-Las opciones pueden combinarse. Primero se intentan los paquetes DNF; LazyGit, Lazydocker y Yazi tienen fallback upstream fijado por versión y SHA-256 si el comando no existe. Los demás extras son dependientes del repositorio Fedora y su arquitectura. Un fallo de un extra se informa; no impide utilizar los componentes base. `axiz doctor` permite identificar faltantes. Las previsualizaciones de archivos/imágenes en Yazi dependen además de sus utilidades auxiliares y del protocolo gráfico disponible en tu terminal.
+El instalador no instala Docker Engine, Kubernetes, servidores PostgreSQL/MySQL/MongoDB/Redis, Ollama ni vLLM. Tampoco descarga modelos, crea cuentas o despliega infraestructura. Instala herramientas cliente, no los servicios que administran. DNF y uv pueden resolver dependencias transitivas; AXiZ no inicia servicios deliberadamente.
 
-**Migración v1.0.0:** ejecuta el nuevo instalador sobre la instalación existente. No necesitas desinstalar primero. Se conservan los mismos directorios `fedora-dev-terminal` y el GUID del perfil Windows (ahora **Axiz Dev (tu distribución)**). Se reemplaza únicamente el bloque gestionado de `.zshrc`, con respaldos. Si ya existe un `~/.local/bin/axiz` ajeno a este proyecto, se rechaza la instalación en vez de sobrescribirlo.
+Los paquetes opcionales que no existan en la versión de Fedora utilizada no impiden completar la instalación base. Se conservan los fallbacks de LazyGit, Lazydocker y Yazi, con versiones y SHA-256 fijados. Ejecuta `axiz doctor` para revisar los componentes disponibles.
 
-### Instalador autocontenido (GitHub Releases)
+### Instalador de una sola pieza
 
-```bash
-sha256sum -c axiz-dev-terminal-v1.1.0.sh.sha256
-bash axiz-dev-terminal-v1.1.0.sh --with-cloud
+Las releases publican un archivo autocontenido y su suma de comprobación. Si ya has descargado ambos, ejecútalos desde Fedora:
+
+```sh
+sha256sum -c axiz-dev-terminal-v1.2.0.sh.sha256
+bash axiz-dev-terminal-v1.2.0.sh --with-clients
 ```
 
-La extracción temporal contiene los scripts/configuraciones, no los binarios ni fuentes. Todo lo necesario para la CLI y sus layouts se instala en almacenamiento persistente; puedes eliminar el ZIP o la copia temporal después. Conserva una copia del release/repositorio para restaurar cambios. El checksum verifica integridad; verifica también la procedencia del release antes de ejecutarlo.
+El SHA-256 verifica integridad; no sustituye una firma del editor. Obtén ambos archivos de una release de confianza. No es necesario conservar el checkout tras la instalación.
 
-## 4. Primer uso: Standard
+### Primera apertura
 
-Abre el perfil **Axiz Dev (tu distribución)** en Windows Terminal. Si ya estás dentro de Fedora, prueba `zsh` o abre una nueva pestaña. El logo, Fastfetch y el prompt se muestran en el inicio interactivo; no se ejecuta el banner dentro de cada pane de tmux, por SSH ni en scripts no interactivos. En terminales bajas se reduce la información de inicio.
+1. En Windows Terminal abre el perfil **Axiz Dev (Fedora)**; el nombre entre paréntesis coincide con tu distribución WSL.
+2. Si quieres utilizarlo siempre, configúralo como perfil predeterminado en **Configuración → Inicio** de Windows Terminal. El instalador no modifica esta preferencia global.
+3. Si la pestaña ya estaba abierta, inicia `zsh` o abre una pestaña nueva. Si la fuente no aparece, cierra Windows Terminal cuando termines tus sesiones y vuelve a abrirlo.
 
-```bash
-axiz --version
-axiz doctor
-axiz banner
-axiz info --full
-axiz                  # menú interactivo mediante fzf
+El instalador prepara JetBrainsMono Nerd Font Mono y registra el perfil y tres esquemas mediante fragmentos oficiales de Windows Terminal, sin reescribir `settings.json`. Si la interoperabilidad falla, consulta `LEEME.txt` en el respaldo de esa instalación; incluye el archivo de perfil y las instrucciones para instalar la fuente manualmente.
+
+### Actualizar desde v1.0 o v1.1
+
+Usa una copia limpia de la nueva versión. Desconéctate primero de los workspaces tmux antiguos y ciérralos cuando ya no tengan trabajo en curso. Vuelve a ejecutar `bash install.sh --with-clients`. La ruta de configuración y el marcador gestionado de `.zshrc` se mantienen por compatibilidad. Las preferencias personales, el archivo de conexiones y el historial no se reemplazan. No hace falta desinstalar la versión previa.
+
+Los antiguos comandos `workspace`, `git` y `ops` se retiraron del menú y de la CLI pública: Git está integrado en Developer, y Operations se separa en Containers y System. Las sesiones y archivos de layouts anteriores pueden permanecer como parte del historial de instalación; no se ejecutan desde la nueva CLI. No se terminan sesiones automáticamente.
+
+## Inicio y navegación
+
+Al abrir una shell Zsh interactiva por primera vez en la pestaña se muestra **AXiZ Home**:
+
+- Banner Braille en color (la `i` de AXiZ conserva su rojo original).
+- Información local del sistema mediante Fastfetch y versiones de herramientas detectadas.
+- Accesos a los ocho workspaces.
+- Prompt Starship en dos líneas, listo para escribir comandos.
+
+En terminales pequeñas se reduce el banner y/o la información del sistema. No se muestra la bienvenida en SSH, dentro de tmux o en shells anidadas. La detección de Git, lenguajes, perfiles AWS y contextos Kubernetes utiliza información local; abrir Fedora no consulta cuentas o clústeres ni inicia sesiones remotas.
+
+El comando `axiz` abre el menú interactivo (fzf, con alternativa numérica). No es necesario recordar los comandos. Desde una línea Zsh vacía también funcionan estos atajos:
+
+| Tecla | Comando | Espacio |
+| --- | --- | --- |
+| Alt+0 | `axiz home` | Home |
+| Alt+1 | `axiz dev` | Developer |
+| Alt+2 | `axiz docker` | Containers |
+| Alt+3 | `axiz kube` | Kubernetes |
+| Alt+4 | `axiz cloud` | Cloud |
+| Alt+5 | `axiz db` | Databases |
+| Alt+6 | `axiz api` | Integrations |
+| Alt+7 | `axiz ia` | AI Engineering |
+| Alt+8 | `axiz system` | System |
+| Alt+M | `axiz` | Menú principal |
+
+Los atajos son widgets de Zsh, no atajos globales de Windows ni de todas las aplicaciones. No interrumpen un comando que ya se está escribiendo. Windows Terminal u otro complemento puede interceptar Alt; en ese caso usa el menú o el comando directo. Se pueden deshabilitar en las preferencias personales.
+
+Los espacios usan sesiones tmux independientes por directorio y tema. Developer divide editor, Git y shell cuando hay al menos 160 columnas y 42 filas; en ventanas menores presenta aplicaciones en ventanas tmux separadas. Los demás inspectores abren a pantalla completa y disponen de ventanas auxiliares. Esto evita comprimir herramientas con interfaces propias.
+
+```sh
+axiz dev ~/src/payments-api
+axiz sessions
 ```
 
-Si necesitas volver a mostrar el logo, ejecuta `axiz banner`. El logotipo se imprime con Unicode/ANSI, sin imágenes incrustadas. `tools/build-banner.py` permite regenerar el arte a partir de `assets/axiz-logo.webp` (Pillow solo para mantener el banner, no para instalarlo).
+Dentro de tmux, `Ctrl+B` seguido de `w` muestra las ventanas, `n` y `p` avanzan o retroceden, las flechas cambian de panel, `z` amplía el panel activo, y `d` desconecta la sesión. Desde la shell de un servidor tmux de AXiZ se puede cambiar de workspace; desde un tmux ajeno, desconéctate antes. Para regresar al inicio normal, usa `Ctrl+B`, `d`; `axiz home` vuelve a imprimir la bienvenida en la shell actual. Reabrir un workspace con el mismo directorio y tema recupera su sesión mientras siga viva. Si sales de un inspector, el mensaje `R para reabrir` permite volver al menú antes de pasar a la shell.
 
-## 5. Workspaces
+El prompt incluye Git y sus cambios, directorio, lenguajes detectados, entorno virtual, AWS, Kubernetes, Terraform, código de salida, hora y duración del comando (desde 500 ms). Los módulos se muestran cuando corresponde. `Ctrl+R` busca el historial mediante Atuin si está habilitado, o fzf; `Ctrl+T` busca archivos con vista previa y `Alt+C` directorios. Los alias `ll`, `la`, `lt` usan eza con iconos; `bat` muestra código; `z` y `zi` navegan por directorios conocidos. Se preservan los alias personales existentes.
 
-![Axiz Workspace: concepto de paneles](assets/preview-workspace.png)
+## Espacios de trabajo
 
-Ejecuta los comandos desde un proyecto o pasa la ruta de un proyecto existente. Cada modo conserva una sesión tmux identificada por modo y ruta; repetir el comando recupera esa sesión sin duplicarla. Se utiliza un servidor aislado por tema para no modificar tus sesiones tmux personales.
+### Developer
 
-| Comando | Paneles principales | Ventanas adicionales |
-|---|---|---|
-| `axiz workspace` | LazyGit + btop + shell; logo superior dedicado si hay suficiente altura | Archivos, logs, cloud |
-| `axiz dev` | Neovim + LazyGit + shell | Archivos, pruebas/terminal |
-| `axiz cloud` | Shell de infraestructura + panel de instrucciones K9s + shell | Infra y logs |
-| `axiz ops` | btop + panel de instrucciones Docker + logs/shell | Shell y archivos |
+`axiz dev [directorio]` es el espacio de programación. El editor Neovim y LazyGit se complementan con Yazi y una terminal de pruebas. Git no tiene un workspace separado: el seguimiento de ramas, commits, cambios, stash y diffs forma parte del desarrollo. En la ventana `database` se usa el mismo selector de conexiones que en Databases. Así se puede comprobar una consulta sin cambiar de proyecto.
 
-```bash
-cd ~/proyectos/mi-proyecto
-axiz workspace
-# Otra sesión:
-axiz dev ~/proyectos/otro-proyecto
-# Solicitud explícita de interfaces conectadas:
-axiz cloud --live     # inicia K9s si está instalado y el contexto es válido
-axiz ops --live       # inicia Lazydocker si está instalado y el daemon es accesible
-axiz sessions         # sesiones del tema actual
-axiz workspace --detached   # crear sesión sin adjuntar cliente
+Herramientas: Neovim, LazyGit, Yazi, Git Delta, GitHub CLI, eza, bat y las integraciones de Zsh. El proyecto respeta la configuración personal de Neovim; no instala una distribución IDE completa ni runtimes de lenguajes. `axiz delta diff` activa Delta para esa invocación sin modificar `~/.gitconfig`.
+
+### Containers
+
+`axiz docker` administra los recursos del daemon del contexto Docker activo. El menú permite consultar contextos, contenedores activos y detenidos, imágenes, volúmenes, redes, proyectos Compose, uso de almacenamiento y una instantánea de CPU/memoria. Lazydocker se abre de forma explícita para logs, métricas en vivo, inspección y operaciones sobre contenedores. La ventana terminal permite utilizar la CLI nativa.
+
+Se necesita Docker CLI y acceso autorizado al daemon: Docker Desktop con integración WSL o un Engine configurado aparte. AXiZ no añade usuarios al grupo `docker`, no activa el daemon ni ejecuta `prune`. Lazydocker **puede modificar** recursos; no es un cliente de solo lectura. Verifica el contexto antes de usarlo.
+
+### Kubernetes
+
+`axiz kube` comienza seleccionando un contexto de kubeconfig y un namespace. La primera vista de recursos es **Deployments**, con réplicas listas y actualizadas. Al seleccionar uno, el inspector consulta sus relaciones:
+
+| Vista | Cómo se identifica |
+| --- | --- |
+| ReplicaSets y Pods | Cadena de `ownerReferences` por UID (Deployment → ReplicaSet → Pod); no por similitud de nombres. |
+| Contenedores | Especificación del Pod: imágenes, puertos, probes, recursos, montajes, estado y reinicios. Logs por contenedor, actuales o anteriores; métricas con `kubectl top` si existe Metrics Server. |
+| ConfigMaps y Secrets | `env`, `envFrom`, volúmenes directos y proyectados, init containers y referencias a imagePullSecrets; Secret se muestra únicamente como nombre referenciado. ConfigMap muestra claves y permite consultar valores bajo confirmación. |
+| Volúmenes | PVC referenciados, PV enlazados y StorageClass. El manifiesto permite revisar los volumeMounts. |
+| Red | Services por selector o EndpointSlice asociado al Pod, EndpointSlices, Ingress y HTTPRoute del mismo namespace, NetworkPolicies. |
+| Disponibilidad | HPA por `scaleTargetRef`, PDB por selector, eventos del workload y los Pods. |
+| Seguridad | ServiceAccount, RoleBindings del namespace y rol referenciado. |
+| Infraestructura | Nodos de los Pods; lista de releases Helm del namespace. |
+
+El visor es de investigación, con selección por teclado, inspección JSON y navegación por recursos relacionados. No realiza `apply`, `delete`, `exec` ni obtiene el contenido de objetos Secret. Los manifiestos ocultan campos de alto riesgo; los logs y los valores de ConfigMap pueden contener datos sensibles y requieren acción explícita. Los errores de acceso a recursos opcionales se indican: un recurso no consultable no equivale a que no exista.
+
+K9s se abre desde el menú con `--readonly`, en Deployments y con el contexto/namespace elegido. Stern permite seguir los logs del Deployment, y Helm consultar releases. El usuario debe tener acceso RBAC y un `kubectl` compatible con el clúster. La relación de HTTPRoute es local y la de Helm se limita al inventario del namespace; no se pretende resolver todos los operadores, CRD, políticas de red indirectas, relaciones multi-namespace ni almacenamiento CSI de cualquier proveedor.
+
+### Cloud
+
+`axiz cloud` es un explorador AWS. Antes de consultar recursos se selecciona un perfil de AWS CLI y una región; se muestra la identidad obtenida de STS y se confirma la sesión. No se inicia sesión SSO automáticamente. Para configurar SSO o renovar credenciales, usa en una shell:
+
+```sh
+aws configure sso
+aws sso login --profile TU_PERFIL
 ```
 
-- Por defecto, K9s/Lazydocker no se conectan al abrir un layout. En su panel aparece una instrucción; tú decides ejecutar `k9s`/`lazydocker`. La opción `--live` aplica al crear una sesión nueva; en una sesión ya existente puedes ejecutar las herramientas manualmente. No se inicia sesión AWS, no se invoca Terraform apply, ni se lanzan cambios al clúster.
-- Para `workspace`/`ops`/`cloud`, se necesitan aproximadamente **164 columnas y 40 filas** para el layout multipanel; `dev` admite desde 140 columnas y 40 filas. El banner dedicado de workspace requiere al menos 62 filas. Por debajo se crean ventanas independientes con nombres de las herramientas, evitando paneles ilegibles. La distribución se decide al crear la sesión; tmux permite cambiarla después.
-- Si una herramienta falta o finaliza, su pane vuelve a una shell. LazyGit necesita un repositorio Git para mostrar un proyecto. btop muestra solo los recursos expuestos por WSL; no se garantiza GPU o sensores de Windows.
-- Si ya estás en un tmux, sal/detach primero para abrir otro workspace, evitando sesiones anidadas.
+El inventario propio consulta AWS CLI con una lista fija de operaciones de lectura. Está organizado por servicios:
 
-| Atajo | Acción |
-|---|---|
-| `Ctrl+B` y flechas | Seleccionar pane. |
-| `Ctrl+B` y `Z` | Maximizar o restaurar pane. |
-| `Ctrl+B` y `%` / `"` | Dividir pane. |
-| `Ctrl+B` y `N` / `P` | Cambiar ventana. |
-| `Ctrl+B` y `D` | Desconectar sin cerrar la sesión. |
-| `Ctrl+B` y `W` | Seleccionar ventana/sesión. |
+| Área | Recursos |
+| --- | --- |
+| Compute y contenedores | EC2, EBS, Lambda, ECS, ECR, EKS. |
+| Red | VPC, subnets, security groups, route tables y NAT gateways. |
+| Datos | S3, RDS, DynamoDB, Glue jobs y crawlers, Athena workgroups. |
+| Integraciones | API Gateway REST/v2, SQS, SNS, EventBridge y Step Functions. |
+| Seguridad y observabilidad | Roles IAM, log groups y alarmas CloudWatch. |
+| IA | Modelos Bedrock, runtimes y gateways AgentCore. |
 
-Para terminar una sesión completa, cierra sus panes o usa `Ctrl+B`, `:` y `kill-session` **solo cuando hayas guardado tu trabajo**. El instalador/desinstalador no termina tus sesiones ni procesos.
+Además del listado, algunos tipos incorporan acciones específicas. Lambda permite investigar versiones, event source mappings, política de invocación, rol y políticas adjuntas, subnets/security groups, logs y métricas de invocaciones, errores y duración media de la última hora. EC2 permite consultar sus volúmenes, security groups y AMI; ECS sus services y tasks; EKS los node groups; ECR las imágenes; S3 configuración de cifrado, ubicación y versionamiento; API Gateway recursos, stages, routes e integraciones; AgentCore versiones, endpoints y targets del gateway.
 
-## 6. Cloud, programación y comandos
+El inspector no es una réplica completa de AWS Console ni un grafo de dependencias universal. La cobertura detallada varía por servicio; algunos exponen principalmente su inventario JSON. Las métricas y logs se consultan bajo demanda y pueden generar costos. TAWS es una integración opcional para exploración adicional (`taws --readonly`), no un requisito del explorador propio. Las ventanas Terraform y terminal sirven para IaC y operaciones manuales: selecciona explícitamente tu perfil y región en ellas; no heredan necesariamente el perfil elegido dentro del inspector. Terraform/OpenTofu se instalan aparte.
 
-![Axiz Cloud: concepto ilustrativo](assets/preview-cloud.png)
+### Databases
 
-| Comando | Acción |
-|---|---|
-| `axiz git` | LazyGit con tema Axiz. |
-| `axiz monitor` | btop con tema Axiz. |
-| `axiz files` | Yazi con tema Axiz. |
-| `axiz editor` | Neovim con tu configuración personal. |
-| `axiz kube` | K9s (acción explícita de acceso a Kubernetes). |
-| `axiz docker` | Lazydocker (acción explícita de acceso al daemon configurado). |
-| `axiz delta diff` / `axiz delta log -p` | Git Delta solo para esa invocación; no cambia `~/.gitconfig`. |
-| `axiz doctor` | Comprueba disponibilidad de herramientas; falta de una base devuelve error. |
-| `axiz theme` | Ver tema activo y opciones. |
-| `axiz update /ruta/checkout` | Ejecuta el instalador de una copia local que tú revisaste. |
-| `axiz help` | Lista de comandos y opciones. |
+`axiz db` centraliza las conexiones a PostgreSQL, MySQL, MongoDB y Redis. El selector se comparte con Developer. Los perfiles se guardan localmente; no guardes contraseñas ni URI con credenciales en ese archivo.
 
-El prompt muestra los módulos de runtimes instalados cuando se detecta un proyecto compatible; perfiles AWS y contextos Kubernetes se leen localmente. Se resalta `PROD` cuando el nombre coincide con `production_pattern`, por defecto `prod`, `production` o `prd` como tokens. Esto es un **aviso visual basado en nombres**, no un control de autorización ni garantía de que se detecten todos los ambientes productivos; configura el patrón de tu organización. No muestra credenciales en el banner.
+| Motor | Cliente y alcance |
+| --- | --- |
+| PostgreSQL | psql o Harlequin: editor SQL, exploración de esquemas y resultados. La conexión gestionada solicita contraseña sin mostrarla e intenta establecer transacciones de solo lectura. |
+| MySQL/MariaDB | mysql/mariadb o perfil nativo de Harlequin. Los adaptadores permiten trabajar con tablas, consultas e índices. |
+| MongoDB | mongosh con conexión seleccionada; Vi Mongo opcional con perfiles propios para explorar colecciones/documentos y agregaciones. |
+| Redis | Inspector propio con SCAN paginado, TYPE, TTL, MEMORY USAGE, INFO memory/stats, LATENCY LATEST y DBSIZE; acceso al cliente nativo. No se ejecutan KEYS globales, MONITOR ni comandos de modificación desde el inspector. |
 
-Usa también:
+El cliente SQL y las herramientas de MongoDB tienen sus propias capacidades y permisos. Para investigación de datos y `EXPLAIN`, utiliza el cliente correspondiente. Los perfiles avanzados de Harlequin y Vi Mongo se configuran en esas herramientas, no se duplican sus gestores de secretos dentro de AXiZ. Los clientes nativos pueden escribir si la identidad lo permite; utiliza roles SQL, roles MongoDB y ACL Redis de lectura reales.
 
-```bash
-ll; lt                   # archivos con iconos / árbol
-bat README.md            # código / configuración resaltados
-rg 'class ' src          # búsqueda de contenido
-z nombre                 # navegación por directorios visitados
-zi                       # navegación interactiva
+### Integrations
+
+`axiz api` sirve para probar comunicaciones entre servicios. Posting es el cliente HTTP interactivo para organizar colecciones REST y solicitudes GraphQL. La vista gRPC permite listar y describir servicios mediante reflection con grpcurl; para llamadas concretas o servicios sin reflection, utiliza grpcurl con la definición `.proto` desde terminal. Kafka consulta topics y particiones y permite consumir hasta 20 mensajes recientes de una partición seleccionada mediante kcat. No se registra un consumer group para esa lectura ni se publica nada automáticamente.
+
+La ventana `testing` se utiliza para ejecutar pruebas HTTP con Hurl y de carga con k6; HTTPie y websocat complementan las pruebas desde terminal. Define los ambientes y autenticación en las herramientas correspondientes. La ejecución de requests, publicación de eventos y pruebas de carga debe ser explícita y contra destinos autorizados.
+
+### AI Engineering
+
+`axiz ia` reúne los motores de inferencia y el ciclo de experimentación. No existe un workspace diferente por proveedor. La primera vista es **Model Explorer**; desde ella se elige un servidor vLLM, Ollama, compatible con la API OpenAI o el catálogo Hugging Face. Los servidores pueden estar en localhost, un túnel o un endpoint HTTPS remoto. No se asume que Hugging Face sea un motor de inferencia local.
+
+| Proveedor | Datos consultados |
+| --- | --- |
+| vLLM | `/v1/models`, `/health`, `/version` y `/metrics`. Inventario de modelos expuestos; solicitudes en ejecución/espera, gauges de KV cache, tokens generados por segundo en una muestra, ratio de prefix-cache y medias de TTFT/TPOT/latencia si las series están disponibles. Los contadores se comparan entre dos lecturas y no se usan si retroceden. Las series Prometheus se pueden consultar explícitamente. |
+| Ollama | `/api/tags`, `/api/ps`, `/api/show`, `/api/version`. Modelos descargados y cargados, detalles, cuantización y tamaño/VRAM si están expuestos. |
+| Hugging Face | Búsqueda de modelos y datasets, detalles públicos o autorizados, metadatos/licencias cuando se publican; CLI `hf cache ls --revisions` y `hf endpoints ls` para caché y endpoints. |
+| Compatible OpenAI | `/v1/models`, chat y embeddings según capacidades del servidor. No se presupone acceso a métricas internas. |
+
+Las ventanas tmux de IA son:
+
+- `models`: inventario e inspección de modelos y proveedores.
+- `serving`: métricas del servidor seleccionado; son muestras bajo demanda, no un monitor continuo Prometheus/Grafana.
+- `playground`: selecciona dos servidores/modelos y envía el mismo prompt, con temperatura y máximo de tokens explícitos. Muestra texto, tiempo total, tokens de salida y velocidad disponible. Ollama proporciona tiempo de generación; el cliente compatible OpenAI calcula tokens por tiempo total de pared. No deben compararse como si fueran la misma métrica. También hay una prueba de embeddings que informa cantidad y dimensiones de vectores.
+- `agents`, `evals`, `training`: menú de tareas definidas por proyecto y apertura de reportes/trazas JSON, JSONL, CSV o texto. Se pueden registrar comandos de Promptfoo, DeepEval, Ragas, scripts de agentes y entrenamiento, MLflow o TensorBoard. Estos frameworks no se instalan ni se ejecutan automáticamente; cada proyecto controla sus dependencias. MLflow/TensorBoard conservan sus interfaces web nativas, iniciadas manualmente.
+- `gpu`: nvtop o nvidia-smi cuando están disponibles en WSL; refleja GPU local, no recursos del servidor remoto.
+- `terminal`: herramientas y scripts del proyecto.
+
+No se descargan modelos ni se envían prompts al seleccionar el layout. El Playground pide confirmación antes de cada lote de inferencia. Los reportes se leen desde archivos seleccionados por el usuario; AXiZ no genera scores de RAG, trazas ni resultados de entrenamiento ficticios. El cliente no intenta medir p95 o TTFT de una petición no streaming, ni inventar GPU remota si el servidor no publica telemetría. Para métricas de percentiles históricos usa Prometheus/Grafana en el servidor instrumentado.
+
+### System
+
+`axiz system` abre btop para CPU, RAM, swap, discos, red y procesos visibles desde Fedora WSL. La ventana `diagnostics` ofrece consultas a servicios systemd, journal, puertos (ss), discos, ncdu en modo lectura y lnav para analizar un archivo de log seleccionado. `systemctl` y `journalctl` requieren que systemd esté disponible. btop puede no tener acceso a sensores, temperatura o GPU del host Windows.
+
+## Conexiones y configuración
+
+La configuración está en `${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal/`. La ruta se conserva para permitir actualizaciones y rollback desde versiones anteriores. El menú Settings muestra las rutas efectivas.
+
+Crea el archivo personal de conexiones fuera del checkout:
+
+```sh
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal/axiz"
+mkdir -p "$config_dir"
+(umask 077; touch "$config_dir/connections.toml")
+chmod 600 "$config_dir/connections.toml"
+nvim "$config_dir/connections.toml"
 ```
 
-`Ctrl+R`: Atuin local si está disponible y activo, fzf si no. `Ctrl+T`: archivos con preview de bat; `Alt+C`: directorios. `Atuin` usa un perfil Axiz y base local aislados, sin auto-sync ni update-check; una integración personal preexistente detectada no se sustituye. No se importa ni elimina tu historial anterior. Los filtros de secretos son una defensa adicional, no garantizan que ninguna credencial llegue al historial; evita escribir credenciales literales. `direnv` se instala pero su hook es **opt-in**; el instalador nunca ejecuta `direnv allow`.
+Ejemplo de configuración. Sustituye los nombres, hosts y puertos por tus entornos reales. Los valores siguientes son ejemplos de configuración, no recursos creados por AXiZ.
 
-## 7. Temas y personalización
+```toml
+[database.payments-local]
+engine = "postgres"
+environment = "LOCAL"
+host = "127.0.0.1"
+port = 5432
+database = "payments"
+user = "reader"
+tls = false
 
-```bash
-axiz theme catppuccin-mocha   # predeterminado
-axiz theme axiz-dark          # grafito / rojo y violeta Axiz
-axiz theme tokyo-night        # azul oscuro / violeta
-exec zsh                      # cargar tema en la shell
+[database.merchants-dev]
+engine = "mysql"
+environment = "DEV"
+host = "mysql.dev.example.org"
+port = 3306
+database = "merchants"
+user = "reader"
+tls = true
+ca = "/home/usuario/certs/mysql-ca.pem"
+# harlequin_profile = "merchants-dev" # perfil nativo creado en Harlequin
+
+[database.events-local]
+engine = "mongo"
+environment = "LOCAL"
+host = "127.0.0.1"
+port = 27017
+database = "events"
+user = "reader"
+auth_db = "admin"
+tls = false
+
+[database.cache-local]
+engine = "redis"
+environment = "LOCAL"
+host = "127.0.0.1"
+port = 6379
+database = "0"
+user = "reader"
+tls = false
+auth = true
+
+[model.ollama-local]
+engine = "ollama"
+url = "http://127.0.0.1:11434"
+environment = "LOCAL"
+
+[model.vllm-local]
+engine = "vllm"
+url = "http://127.0.0.1:8000"
+environment = "LOCAL"
+
+[model.vllm-dev]
+engine = "vllm"
+url = "https://inference.dev.example.org"
+environment = "DEV"
+token_env = "AXIZ_VLLM_TOKEN"
+
+[kafka.events-dev]
+environment = "DEV"
+brokers = "kafka.dev.example.org:9093"
+config_file = "~/.config/kcat/dev.conf"
+
+[jobs.evals.promptfoo]
+argv = ["promptfoo", "eval", "-c", "promptfooconfig.yaml"]
+
+[jobs.training.train]
+argv = ["uv", "run", "python", "train.py"]
+
+[jobs.agents.run]
+argv = ["uv", "run", "python", "main.py"]
 ```
 
-Los temas coordinan Starship, fzf y las invocaciones Axiz de tmux, LazyGit, btop y Yazi. La selección se guarda localmente. Cada tema usa un servidor tmux separado: vuelve al tema anterior para recuperar sus sesiones. Windows Terminal registra los tres esquemas (`Catppuccin Mocha (Fedora Dev)`, `Axiz Dark (Axiz Dev)`, `Tokyo Night (Axiz Dev)`); selecciona el esquema correspondiente manualmente en la apariencia de tu perfil si cambias el tema. El banner mantiene siempre los colores de la marca. Los programas que ejecutes fuera de `axiz` usan su configuración habitual.
+Los perfiles `model` deben usar HTTPS para destinos remotos; se permite HTTP únicamente en loopback (incluido un túnel que el usuario haya abierto). Se valida el certificado con la configuración de confianza del sistema. No se permiten credenciales en la URL ni se siguen redirecciones HTTP del cliente de IA. `token_env` indica el nombre de la variable, no el token. Cárgala mediante tu gestor de secretos o mediante `read -s` en una shell de confianza, no mediante un comando `export TOKEN=valor` que quede en el historial. Si no defines perfiles `model`, el selector propone Ollama y vLLM en sus puertos locales habituales, sin intentar conectarse automáticamente.
 
-La instalación vive en `${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal`. Para preferencias personales permanentes, crea `axiz/user.toml` allí, solo con los valores que quieras sobrescribir:
+Los perfiles de DB remotos requieren TLS en el cliente nativo. PostgreSQL usa `verify-full`; MySQL necesita una CA y verificación de identidad (si se usa el cliente MariaDB se utilizan sus flags equivalentes); MongoDB utiliza TLS y el almacén de CA indicado o del sistema; Redis/Valkey usa TLS con la CA indicada, y su validación de identidad depende de la versión del cliente. Usa un túnel SSH autorizado cuando sea necesario y comprueba sus certificados. No se crean túneles automáticamente. Los perfiles nativos de herramientas externas tienen que configurarse y protegerse también por separado.
+
+AWS CLI usa sus perfiles normales; Kubernetes usa kubeconfig. Docker usa su contexto activo. Para Kafka, configura TLS/SASL en el archivo nativo de kcat y protégelo con modo 600. No incluyas credenciales en las listas `argv` de tareas de IA: son listas de argumentos ejecutadas sin evaluación de shell, únicamente tras elegir y confirmar la tarea. Las tareas se ejecutan en el directorio de trabajo de la ventana. Revisa los comandos, archivos y entornos antes de lanzarlos.
+
+### Herramientas opcionales
+
+Los paquetes disponibles dependen de la versión de Fedora, la arquitectura y los repositorios habilitados. `axiz doctor` lista el estado de los ejecutables. Si alguna herramienta no se instaló, utiliza su distribución oficial o el repositorio corporativo aprobado. El inspector propio no depende de TAWS, Textual ni de frameworks de IA; usa Python estándar, fzf y CLI de los servicios. Las interfaces completas son las de las herramientas nativas, y los inspectores propios son menús, listas y vistas de datos reales, no copias de un dashboard gráfico.
+
+Referencias para completar una instalación:
+
+| Herramienta | Instalación / documentación |
+| --- | --- |
+| Docker CLI, daemon | [Docker Desktop y WSL](https://docs.docker.com/desktop/features/wsl/) o [Docker Engine](https://docs.docker.com/engine/install/fedora/). |
+| kubectl, K9s, Stern, Helm | [kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/), [K9s](https://k9scli.io/), [Stern](https://github.com/stern/stern), [Helm](https://helm.sh/docs/intro/install/). |
+| AWS CLI y TAWS | [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), [TAWS](https://github.com/huseyinbabal/taws) (`--readonly`). |
+| Terraform/OpenTofu | [Terraform](https://developer.hashicorp.com/terraform/install), [OpenTofu](https://opentofu.org/docs/intro/install/). |
+| SQL y MongoDB | [Harlequin](https://harlequin.sh/docs/adapters), [mongosh](https://www.mongodb.com/docs/mongodb-shell/install/), [Vi Mongo](https://github.com/kopecmaciej/vi-mongo). |
+| Redis | [redis-cli](https://redis.io/docs/latest/develop/tools/cli/); Valkey CLI compatible es alternativa para el inspector. |
+| APIs | [Posting](https://posting.sh/), [grpcurl](https://github.com/fullstorydev/grpcurl), [kcat](https://github.com/edenhill/kcat), [Hurl](https://hurl.dev/), [k6](https://grafana.com/docs/k6/latest/). |
+| IA | [vLLM](https://docs.vllm.ai/), [Ollama](https://docs.ollama.com/), [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/guides/cli), [Promptfoo](https://www.promptfoo.dev/), [DeepEval](https://deepeval.com/), [Ragas](https://docs.ragas.io/), [MLflow](https://mlflow.org/). |
+
+Si `uv` ya está instalado, los clientes opcionales pueden instalarse manualmente sin root:
+
+```sh
+uv tool install 'harlequin[postgres,mysql]'
+uv tool install posting
+uv tool install huggingface_hub
+```
+
+Si ya tienes Harlequin, revisa su instalación existente antes de agregar adaptadores; AXiZ no reemplaza automáticamente un entorno uv preexistente. Usa las versiones compatibles con los proyectos y con tus políticas de seguridad. DNF y la resolución uv no están bloqueados a un lockfile común para todos los releases de Fedora. Las dependencias de los pipelines IA deben fijarse en cada proyecto, no en este instalador global.
+
+### Tema y preferencias
+
+El tema predeterminado de instalaciones nuevas es `axiz-dark`; una selección de tema existente se conserva. También están disponibles `catppuccin-mocha` y `tokyo-night`. Cambia el tema desde Settings o:
+
+```sh
+axiz theme tokyo-night
+exec zsh
+```
+
+Esto cambia las configuraciones propias de Starship, fzf, tmux, LazyGit, btop y Yazi. Selecciona manualmente el esquema equivalente en el perfil Windows Terminal si quieres sincronizar ambos lados. Los clientes externos pueden usar sus propios temas. Cada tema utiliza un socket tmux independiente.
+
+El archivo `axiz/user.toml` del directorio de configuración permite sobreescribir preferencias sin tocar los defaults instalados. Por ejemplo:
 
 ```toml
 banner = true
 system_info = true
+shortcuts = true
+hotkeys = true
 atuin = true
 direnv = false
 production_pattern = '(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
 ```
 
-Por ejemplo, cambia `direnv = true` para activar el hook en una nueva shell y luego autoriza `.envrc` individualmente tras revisarlo. Para omitir el banner temporalmente: `AXIZ_NO_BANNER=1 AXIZ_NO_INFO=1 zsh`. Las preferencias `axiz/user.toml` y `axiz/theme` no se sobrescriben ni empaquetan en releases.
+Atuin utiliza un perfil gestionado de historial local sin sincronización automática ni comprobación automática de actualizaciones. Si ya existe una integración personal, se respeta. Direnv es opt-in; `direnv allow` sigue siendo una autorización independiente por proyecto.
 
-Para contribuir al proyecto, edita los archivos base `config/starship.toml`, `config/tmux/axiz.conf`, `config/lazygit/config.yml`, `config/btop/` y `config/yazi/`, y ejecuta `python3 tools/build-themes.py` para generar las variantes de `themes/` y Windows. Revisa y versiona tanto los archivos base como los generados.
+## Seguridad
 
-## 8. Arquitectura
+AXiZ no es un sistema de autorización. Los límites de IAM, RBAC, permisos SQL, roles MongoDB, ACL Redis y acceso al daemon son responsabilidad de la infraestructura. La heurística de nombres `prod`, `production` y `prd` ayuda a identificar producción, pero no demuestra el tipo de cuenta ni bloquea operaciones. Los menús propios de Cloud y Kubernetes privilegian lectura, y K9s/TAWS se inician con sus opciones readonly; esto no restringe los comandos que el usuario ejecute en las shells o herramientas externas.
+
+Las respuestas de las APIs pueden incluir datos internos. El programa evita mostrar por defecto ciertos campos sensibles y no lee los valores de Kubernetes Secret en su inspector. Esa ocultación no es un DLP exhaustivo. ConfigMaps, logs, parámetros de aplicación, resultados de queries y modelos pueden contener información sensible en campos no previstos. No se guardan inventarios ni respuestas remotas en archivos por defecto; las herramientas externas, el historial, tmux y Windows Terminal pueden tener su propio almacenamiento o scrollback. No publiques credenciales, datos de clientes ni kubeconfigs en Git. Revisa los permisos y las políticas de retención de cada herramienta.
+
+## Mantenimiento y desinstalación
+
+```sh
+axiz doctor
+axiz settings
+axiz update ~/src/axiz-dev-terminal --with-clients
+```
+
+`update` ejecuta el instalador de un checkout local que ya hayas revisado; no hace `git pull` ni descarga scripts automáticamente. Reiniciar una shell carga las nuevas configuraciones. Los workspaces existentes pueden requerir recrearse después de guardar su trabajo.
+
+Los respaldos se guardan en `${XDG_STATE_HOME:-$HOME/.local/state}/fedora-dev-terminal/backups/` con manifiestos de cambios y un informe por ejecución. Se conserva el destino de `.zshrc` si era un enlace simbólico. Los archivos personales y las preferencias de usuario no se incluyen en la release.
+
+Para revertir la instalación desde un checkout:
+
+```sh
+bash uninstall.sh --latest  # última instalación registrada
+bash uninstall.sh           # todas las instalaciones registradas, en orden inverso
+```
+
+El instalador autocontenido admite `--uninstall`. La restauración comprueba los hashes de los archivos y sus respaldos; si detecta modificaciones posteriores, se detiene para evitar sobrescribir trabajo personal. No elimina RPM, entornos uv, fuentes instaladas, datos de Atuin ni sesiones tmux; estos componentes pueden ser utilizados por otros proyectos. Retíralos manualmente solo si sabes que no los necesitas. Consulta el informe del respaldo para deshacer cambios de shell o de perfil de Windows que requieran intervención manual.
+
+## Estructura, pruebas y releases
 
 ```text
 axiz-dev-terminal/
-├── install.sh / uninstall.sh     # Orquestación y rollback
-├── VERSION / CHANGELOG.md
-├── bin/axiz                      # CLI Python 3 (stdlib)
-├── scripts/                      # DNF, upstream, respaldos, Windows, validación
-├── config/                       # Recursos base y branding
-│   ├── axiz/                     # Banner Braille y ajustes por defecto
-│   ├── fastfetch/ atuin/ delta/
-│   ├── tmux/ lazygit/ btop/ yazi/
-│   ├── zsh/ windows/ starship.toml
-│   └── versions.env              # Versiones y SHA-256 upstream
-├── themes/                       # Configs generadas por tema
-├── layouts/                      # JSON declarativo de los cuatro workspaces
-├── tools/                        # Build de release, temas y logo
-├── tests/                        # Unitarias y smoke tmux
-├── docs/                         # Aceptación WSL y estado de validación
-├── assets/                       # Logo suministrado e ilustraciones
-└── .github/workflows/             # CI y release por tag
+├── install.sh                 # Orquestación de la instalación
+├── uninstall.sh               # Restauración de cambios gestionados
+├── VERSION
+├── README.md
+├── LICENSE
+├── bin/axiz                   # CLI y sesiones tmux
+├── scripts/                   # DNF, descargas, configuración, Windows, rollback
+├── config/
+│   ├── axiz/                  # Banner, defaults e inspectores Python
+│   ├── zsh/                   # Shell, widgets y alias
+│   ├── windows/               # Perfil, PowerShell y esquemas
+│   └── ...                    # Configuración base de herramientas
+├── layouts/                   # Ocho definiciones de workspaces
+├── themes/                    # Tres temas coordinados
+├── assets/axiz-logo.webp       # Fuente del banner Unicode
+├── tools/                     # Generadores de banner, temas y release
+├── tests/                     # Regresión y contratos de los inspectores
+└── .github/workflows/         # CI y publicación de releases
 ```
 
-El código es MIT; el branding Axiz no implica otorgar licencia sobre marcas. Consulta `BRANDING.md` antes de publicar públicamente y `THIRD_PARTY.md` para fuentes y licencias upstream.
+Los inspectores se implementan en `config/axiz/lib/`. `common.py` centraliza selección, subprocess sin shell, consulta de perfiles y visualización; `kube.py`, `cloud.py`, `database.py`, `integrations.py`, `ai.py` y `local.py` concentran la lógica de cada área. El instalador copia los módulos al directorio persistente y registra sus cambios en el manifiesto. No se distribuyen ejecutables de terceros, capturas, modelos, datasets ni resultados de pruebas. Los artefactos generados van a `dist/`, ignorado por Git. Este README es la única documentación del repositorio; LICENSE se conserva como archivo legal.
 
-## 9. Seguridad, actualización y rollback
+Para ejecutar comprobaciones y construir el release:
 
-- DNF y cambio de shell son las únicas operaciones que usan sudo. Fuentes, Starship, binarios fallback y configuración son por usuario. No se habilita ningún repositorio adicional (Copr u otros) automáticamente.
-- Los assets externos fijados se verifican SHA-256 antes de extraer. Los archivos tar/zip del fallback solo aportan binarios explícitamente permitidos; no se ejecuta un instalador remoto con `curl | bash`.
-- Los archivos cambiados se respaldan en `${XDG_STATE_HOME:-$HOME/.local/state}/fedora-dev-terminal/backups/`. Se registra `linux-manifest.json`, recibo Windows y `LEEME.txt`.
-- Reinstalar actualiza solo recursos gestionados; el bloque `.zshrc` no se duplica. Un rollback comprueba los hashes y se detiene si detecta modificaciones posteriores, sin sobrescribir el archivo en conflicto. Puede haber restaurado otros recursos antes de encontrarlo; conserva los respaldos y es reintentable.
-- No se eliminan paquetes DNF, fuentes, historial Atuin ni configuraciones personales; se revierten los binarios fallback que instaló Axiz si no fueron modificados. Las sesiones tmux en ejecución no se cierran; guarda tu trabajo y termina las sesiones antes de desinstalar.
-
-```bash
-# Actualizar desde un checkout local revisado:
-git pull --ff-only
-bash install.sh --with-cloud
-# O desde otra ubicación:
-axiz update /ruta/axiz-dev-terminal --with-cloud
-# Revertir solo la última ejecución:
-bash uninstall.sh --latest
-# Revertir todas las instalaciones registradas (incluyendo v1.0.0):
-bash uninstall.sh
-# Equivalente con el release autocontenido:
-bash axiz-dev-terminal-v1.1.0.sh --uninstall --latest
-```
-
-## 10. Desarrollo, CI y publicación
-
-```bash
-python3 tools/build-themes.py
+```sh
 bash tests/validate.sh
-bash tests/tmux-smoke.sh          # requiere zsh y tmux
+bash tests/tmux-smoke.sh
 python3 tools/build-release.py
-(cd dist && sha256sum -c *.sha256)
 ```
 
-CI incluye validación Bash/Zsh/Python, pruebas Bats, smoke tmux con TUIs simuladas, comprobaciones de dependencias y configuración en Fedora 44 y parser PowerShell en Windows. El workflow release vuelve a ejecutar CI antes de publicar al crear un tag `v1.1.0` que coincida con `VERSION`.
+Las pruebas Python se ejecutan sin credenciales ni cuentas externas, con respuestas simuladas y un servidor HTTP loopback. CI añade análisis de Bash, sintaxis Zsh, Bats, tmux real con herramientas simuladas, validaciones de configuración en un contenedor Fedora y parsing PowerShell en Windows. La integración WSL real no se reproduce con un contenedor Linux: debe verificarse en un equipo Windows. Como prueba de aceptación, revisa la apertura del perfil y los glifos; prueba Home y los atajos; abre Developer a distintos tamaños; comprueba Docker, un Deployment de prueba, un perfil AWS de lectura, las cuatro bases de datos, Posting y un endpoint Ollama/vLLM de laboratorio. Repite la instalación y verifica rollback en un entorno desechable. Las pruebas offline no certifican compatibilidad con todos los servicios reales ni la ejecución de los workflows remotos.
 
-La verificación automatizada local fue **25/25 pruebas Python aprobadas**, sintaxis Bash y build autocontenido reproducible. Zsh real, Bats, ShellCheck, shfmt, ejecución real de tmux/Starship/Fastfetch y el entorno Windows/WSL quedan pendientes de CI y aceptación manual (`docs/WSL-TEST.md`, `docs/VALIDATION.md`).
+El workflow `release.yml` ejecuta CI antes de publicar un tag `vX.Y.Z`, que debe coincidir con `VERSION`. Construye el instalador y su SHA-256; no requiere subir binarios a la rama principal. La estructura está pensada para un repositorio limpio, sin archivos de trabajo personales.
+
+Para mantener el proyecto en un repositorio GitHub vacío, inicializa Git en esta carpeta, revisa los archivos y agrega el remoto real:
+
+```sh
+git init -b main
+git add .
+git diff --cached --stat
+git commit -m "Release 1.2.0: engineering workspaces and resource explorers"
+git remote add origin URL_DE_TU_REPOSITORIO
+git push -u origin main
+```
+
+Después de ejecutar las pruebas de aceptación y comprobar CI:
+
+```sh
+git tag -a v1.2.0 -m "AXiZ Dev Terminal 1.2.0"
+git push origin v1.2.0
+```
+
+Si ya existe un repositorio, reemplaza el código en una rama de trabajo y revisa el diff en lugar de inicializar otro. Retira del índice los antiguos documentos y previews que ya no forman parte del proyecto. No subas `dist/`, respaldos, archivos de conexión, cachés ni credenciales.
+
+### Licencias y créditos
+
+El código se distribuye bajo MIT (véase `LICENSE`). El logo y la marca AXiZ pertenecen a sus titulares y quedan fuera de la licencia del código; verifica la autorización correspondiente antes de publicar el repositorio. El arte Braille se deriva del archivo de marca y se genera mediante `tools/build-banner.py` (Pillow solo se necesita para regenerarlo). No se incluyen fuentes TTF ni binarios de terceros.
+
+La instalación usa DNF y fuentes originales. Las versiones y hashes de Starship, Nerd Fonts, LazyGit, Lazydocker y Yazi se encuentran en `config/versions.env`; conserva sus licencias originales. Créditos a [Starship](https://github.com/starship/starship), [JetBrains Mono / Nerd Fonts](https://github.com/ryanoasis/nerd-fonts), [Catppuccin](https://github.com/catppuccin/catppuccin), [Tokyo Night](https://github.com/folke/tokyonight.nvim), [Fastfetch](https://github.com/fastfetch-cli/fastfetch), [tmux](https://github.com/tmux/tmux), [Atuin](https://docs.atuin.sh/), y a los proyectos cliente enlazados en este documento. Los nombres y marcas de terceros pertenecen a sus respectivos propietarios. El perfil Windows se registra mediante [JSON fragment extensions](https://learn.microsoft.com/windows/terminal/json-fragment-extensions).

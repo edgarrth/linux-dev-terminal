@@ -23,7 +23,7 @@ USO
 4. ll / la / lt muestran archivos; bat archivo muestra codigo.
 5. Ctrl+R busca historial (Atuin si está activo; si no, fzf), Ctrl+T busca archivos, Alt+C busca carpetas.
 6. Tras visitar un directorio, z parte-del-nombre vuelve a el; zi es interactivo.
-7. axiz workspace / axiz dev / axiz cloud / axiz ops abre un workspace tmux.
+7. axiz abre el menu de 8 espacios; Alt+0..8, Alt+M funcionan desde Zsh.
    axiz doctor diagnostica los paquetes y axiz theme permite elegir temas.
 8. La rama Git aparece dentro de un repositorio. El entorno virtual y los
    lenguajes aparecen cuando corresponda. No se crean datos de ejemplo.

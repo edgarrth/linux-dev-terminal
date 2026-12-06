@@ -15,11 +15,11 @@ OUT = ROOT / 'dist'
 
 def build():
     files = [ROOT / 'install.sh', ROOT / 'uninstall.sh', ROOT / 'VERSION',
-             ROOT / 'LICENSE', ROOT / 'THIRD_PARTY.md', ROOT / 'BRANDING.md']
+             ROOT / 'LICENSE']
     for folder in ('scripts', 'config', 'bin', 'layouts', 'themes'):
         files += [p for p in (ROOT / folder).rglob('*') if p.is_file()
                   and '__pycache__' not in p.parts and p.suffix != '.pyc'
-                  and p.relative_to(ROOT).as_posix() not in ('config/axiz/user.toml', 'config/axiz/theme')]
+                  and p.relative_to(ROOT).as_posix() not in ('config/axiz/user.toml', 'config/axiz/theme', 'config/axiz/connections.toml')]
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode='w', format=tarfile.USTAR_FORMAT) as archive:
         for path in sorted(files):

@@ -92,7 +92,7 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
     subprocess.run(['/usr/bin/zsh', '-n'], input=aliases.decode('utf-8'), text=True, check=True)
     repo = resources_dir.parent
     launcher_data = ('#!/usr/bin/env bash\n# Managed by axiz-dev-terminal\n'
-                     'exec python3 ' + shlex.quote(str(config_dir / 'axiz/cli.py')) + ' "$@"\n').encode()
+                     'exec python3 -B ' + shlex.quote(str(config_dir / 'axiz/cli.py')) + ' "$@"\n').encode()
     cli = (repo / 'bin/axiz').read_bytes()
     compile(cli, 'axiz/cli.py', 'exec')
     changes = [
@@ -108,7 +108,7 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
                                 for name in ('axiz', 'fastfetch', 'atuin', 'delta')]+[
                                (repo / name, config_dir / name) for name in ('themes', 'layouts')]:
         for resource in sorted(source.rglob('*')):
-            if not resource.is_file() or resource.name in ('user.toml', 'theme') or '__pycache__' in resource.parts:
+            if not resource.is_file() or resource.name in ('user.toml', 'theme', 'connections.toml') or '__pycache__' in resource.parts:
                 continue
             relative = resource.relative_to(source)
             logical = destination / relative
@@ -117,6 +117,8 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
                 tomllib.loads(content.decode('utf-8'))
             elif resource.suffix == '.json':
                 json.loads(content)
+            elif resource.suffix == '.py':
+                compile(content, str(resource), 'exec')
             backup_name = str(logical.relative_to(config_dir)).replace('/', '__') + '.before'
             changes.append((logical, content, backup_name, 0o600))
     if extra_bins:
