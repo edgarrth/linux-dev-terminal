@@ -4,7 +4,7 @@ Entorno de ingeniería para Fedora en WSL. Reúne una terminal de uso diario y o
 
 El proyecto parte de una idea sencilla: abrir Fedora debe seguir siendo rápido. Las herramientas de desarrollo, infraestructura y diagnóstico se abren cuando se necesitan, no al iniciar la shell.
 
-**Versión:** 1.2.0 · **Plataforma:** Fedora Linux en WSL2 (x86_64 / aarch64) · **Interfaz:** Windows Terminal + Zsh
+**Versión:** 1.3.0 · **Plataforma:** Fedora Linux en WSL2 (x86_64 / aarch64) · **Interfaz:** Windows Terminal + Zsh
 
 ## Contenido
 
@@ -54,8 +54,8 @@ Los paquetes opcionales que no existan en la versión de Fedora utilizada no imp
 Las releases publican un archivo autocontenido y su suma de comprobación. Si ya has descargado ambos, ejecútalos desde Fedora:
 
 ```sh
-sha256sum -c axiz-dev-terminal-v1.2.0.sh.sha256
-bash axiz-dev-terminal-v1.2.0.sh --with-clients
+sha256sum -c axiz-dev-terminal-v1.3.0.sh.sha256
+bash axiz-dev-terminal-v1.3.0.sh --with-clients
 ```
 
 El SHA-256 verifica integridad; no sustituye una firma del editor. Obtén ambos archivos de una release de confianza. No es necesario conservar el checkout tras la instalación.
@@ -68,7 +68,7 @@ El SHA-256 verifica integridad; no sustituye una firma del editor. Obtén ambos 
 
 El instalador prepara JetBrainsMono Nerd Font Mono y registra el perfil y tres esquemas mediante fragmentos oficiales de Windows Terminal, sin reescribir `settings.json`. Si la interoperabilidad falla, consulta `LEEME.txt` en el respaldo de esa instalación; incluye el archivo de perfil y las instrucciones para instalar la fuente manualmente.
 
-### Actualizar desde v1.0 o v1.1
+### Actualizar desde v1.0, v1.1 o v1.2
 
 Usa una copia limpia de la nueva versión. Desconéctate primero de los workspaces tmux antiguos y ciérralos cuando ya no tengan trabajo en curso. Vuelve a ejecutar `bash install.sh --with-clients`. La ruta de configuración y el marcador gestionado de `.zshrc` se mantienen por compatibilidad. Las preferencias personales, el archivo de conexiones y el historial no se reemplazan. No hace falta desinstalar la versión previa.
 
@@ -102,7 +102,7 @@ El comando `axiz` abre el menú interactivo (fzf, con alternativa numérica). No
 
 Los atajos son widgets de Zsh, no atajos globales de Windows ni de todas las aplicaciones. No interrumpen un comando que ya se está escribiendo. Windows Terminal u otro complemento puede interceptar Alt; en ese caso usa el menú o el comando directo. Se pueden deshabilitar en las preferencias personales.
 
-Los espacios usan sesiones tmux independientes por directorio y tema. Developer divide editor, Git y shell cuando hay al menos 160 columnas y 42 filas; en ventanas menores presenta aplicaciones en ventanas tmux separadas. Los demás inspectores abren a pantalla completa y disponen de ventanas auxiliares. Esto evita comprimir herramientas con interfaces propias.
+Los espacios usan sesiones tmux independientes por directorio y tema. Developer divide editor, Codex y shell cuando hay al menos 160 columnas y 42 filas; en ventanas menores presenta aplicaciones en ventanas tmux separadas. Los demás inspectores abren a pantalla completa y disponen de ventanas auxiliares. Esto evita comprimir herramientas con interfaces propias.
 
 ```sh
 axiz dev ~/src/payments-api
@@ -117,9 +117,158 @@ El prompt incluye Git y sus cambios, directorio, lenguajes detectados, entorno v
 
 ### Developer
 
-`axiz dev [directorio]` es el espacio de programación. El editor Neovim y LazyGit se complementan con Yazi y una terminal de pruebas. Git no tiene un workspace separado: el seguimiento de ramas, commits, cambios, stash y diffs forma parte del desarrollo. En la ventana `database` se usa el mismo selector de conexiones que en Databases. Así se puede comprobar una consulta sin cambiar de proyecto.
+`axiz dev [directorio] [--conda entorno]` abre un proyecto y recupera su sesión si ya existe. Desde `$HOME`, el selector busca repositorios Git en las raíces configuradas; desde un repositorio, usa su directorio raíz. También acepta una ruta explícita. Conviene guardar los proyectos en el filesystem Linux de WSL, no en `/mnt/c`, para mejorar el rendimiento de Git y los servidores de lenguaje.
 
-Herramientas: Neovim, LazyGit, Yazi, Git Delta, GitHub CLI, eza, bat y las integraciones de Zsh. El proyecto respeta la configuración personal de Neovim; no instala una distribución IDE completa ni runtimes de lenguajes. `axiz delta diff` activa Delta para esa invocación sin modificar `~/.gitconfig`.
+#### Preparar el editor
+
+El instalador instala Neovim y herramientas de compilación disponibles en DNF. El editor avanzado necesita Neovim >= 0.11.2, Git, un compilador C, herramientas de Tree-sitter y los runtimes que requieran los servidores de lenguaje. Instala las versiones apropiadas para tus proyectos. El siguiente comando solicita autorización para preparar LazyVim y abre su interfaz; la primera descarga de plugins y paquetes de Mason requiere acceso a sus repositorios:
+
+```sh
+axiz ide setup
+```
+
+Después, `axiz dev ~/projects/payments-api` utiliza automáticamente la configuración aislada. `axiz ide open` permite abrir solo el editor en el directorio actual. Antes de preparar LazyVim, Neovim dispone de resaltado nativo, indentación y números de línea; no cuenta aún con los plugins ni los servidores de lenguaje. Comprueba `:Lazy`, `:Mason` y `:checkhealth` si falta alguna función. Mason puede instalar componentes adicionales al activar un perfil. El estado y el lockfile de plugins quedan bajo `NVIM_APPNAME=axiz-nvim`, fuera del repositorio; las versiones de upstream se gestionan allí y no se incluyen binarios ni plugins descargados en la release.
+
+La configuración se carga con `-u config/nvim/init.lua` (desde la ruta persistente instalada); no sustituye `~/.config/nvim`. Se usa LazyVim para la edición, Tree-sitter para la sintaxis, LSP para navegación y diagnósticos, blink.cmp para completado, Neo-tree para archivos, Aerial para símbolos, Snacks para búsqueda y guías de indentación, Gitsigns y Diffview para Git, nvim-dap y Neotest para depuración y pruebas compatibles. Los archivos conservan su formato al abrirse. EditorConfig y las opciones de cada lenguaje prevalecen sobre la indentación general; el formateo automático al guardar está desactivado por defecto.
+
+| Archivo / tecnología | Soporte configurado |
+| --- | --- |
+| Java / Spring Boot | JDTLS y extra Java de LazyVim; Maven/Gradle y adaptador Java requieren un JDK compatible. |
+| Python | Basedpyright, Ruff, intérprete Conda seleccionado; debugpy y pytest según dependencias del entorno. |
+| Angular | Extra Angular y TypeScript, plantillas HTML, CSS/SCSS; Node y dependencias Angular del proyecto. |
+| YAML, JSON, `.properties` | LSP YAML/JSON; sintaxis nativa `jproperties` para properties. |
+| Dockerfile, Compose, Helm, Terraform | Extras Docker, YAML, Helm y Terraform; las validaciones dependen de los clientes instalados. |
+| SQL, TOML, Bash, XML, Markdown | Extras correspondientes, sintaxis y servidores bashls, LemMinX cuando estén habilitados. |
+| Go, Rust, .NET | Extras opcionales, habilitados por perfil o por la lista de lenguajes. |
+
+Atajos de Neovim: `Espacio` es el líder; `Espacio e` alterna el árbol de archivos, `Espacio c s` muestra símbolos, `Espacio f f` busca archivos, `Espacio s g` busca texto y `Espacio g d` abre Diffview. `gd` navega a una definición si el servidor LSP la conoce. `Espacio c f` formatea cuando hay un formateador disponible. `:w`, `:q` y `:qa` guardan, cierran una ventana o salen del editor; no se pierden cambios sin confirmación. `Ctrl+H/J/K/L` permite navegar desde Neovim entre divisiones y paneles con vim-tmux-navigator; usa `Ctrl+B` y flechas para navegar desde cualquier otra aplicación sin interceptar sus atajos.
+
+#### Ventanas de desarrollo
+
+| Ventana | Función |
+| --- | --- |
+| `editor` | Neovim, Codex y terminal en paneles cuando hay espacio. |
+| `agents` | Acceso opcional a Agent Deck y creación de worktrees. |
+| `git` | LazyGit; ramas, cambios y revisión de commits. |
+| `tests` | Menú de tareas del proyecto, pruebas y validaciones. |
+| `runtime` | Servidores, Compose, SAM y tareas de ejecución. |
+| `database` | Selector de conexiones compartido con Databases. |
+| `api` | Selector de Integrations. |
+| `environment` | Perfil detectado, entorno Conda y shell del proyecto. |
+
+En ventanas de al menos 160 columnas y 42 filas, Codex ocupa un panel lateral y la shell uno inferior. En una ventana compacta, Codex se abre en una ventana tmux independiente y la shell se abre con F5 cuando se necesite. Si Codex no está instalado, el editor abre normalmente. Los agentes de consulta no se inician automáticamente. LazyGit, Yazi y Git Delta también están disponibles de forma independiente (`lazygit`, `yazi`, `axiz delta diff`).
+
+#### Clientes de programación
+
+Codex es el cliente principal. Claude Code se inicia en modo `plan` para consultas técnicas y `agy` (Antigravity CLI) en modo `plan` para una segunda opinión. Se respetan las instalaciones y la autenticación existentes. Instala o actualiza los clientes desde sus fuentes oficiales y verifica que estén en el PATH normal de Fedora:
+
+| Cliente | Instalación y referencia |
+| --- | --- |
+| Codex | [Codex CLI](https://developers.openai.com/codex/cli); `codex --version`, `codex login`. |
+| Claude Code | [Claude Code](https://code.claude.com/docs/en/setup); `claude --version`, inicio de sesión desde `claude`. |
+| Antigravity | [Antigravity CLI](https://antigravity.google/docs/cli/tutorial/); `agy --version`, autenticación interactiva. |
+| Agent Deck | [Agent Deck](https://github.com/asheshgoplani/agent-deck); por ejemplo, si ya tienes Go compatible, `go install github.com/asheshgoplani/agent-deck/cmd/agent-deck@v1.16.42`. |
+
+AXiZ no descarga estos clientes, no modifica sus configuraciones ni instala sus extensiones. Agent Deck es opcional: abre su TUI en un servidor tmux separado (`axiz-agent-deck`) para administrar las sesiones que crees allí. No importa automáticamente los paneles que AXiZ ya está gestionando ni duplica un cliente en ejecución. Los atajos de AXiZ funcionan sin Agent Deck.
+
+En Developer pulsa `Ctrl+B`, suelta el prefijo y pulsa la tecla correspondiente:
+
+| Tecla | Acción |
+| --- | --- |
+| F1 | Mostrar/ocultar Codex. |
+| F2 | Mostrar/ocultar Claude Code. |
+| F3 | Mostrar/ocultar Antigravity. |
+| F4 | Alternar entre editor y ventana `agents`. |
+| F5 | Mostrar/ocultar terminal del proyecto. |
+| F6 | Alternar entre editor y ventana `git`. |
+| Flechas | Seleccionar panel. |
+| z | Maximizar/restaurar panel. |
+| d | Desconectar sin detener procesos. |
+| x | Cerrar el panel activo; tmux pide confirmación. |
+
+F1–F3 reutilizan el proceso existente: al ocultarlo se mueve a otra ventana, y al mostrar otro agente en la ventana del editor se conserva el anterior. En modo compacto se alternan ventanas completas. Para terminar un cliente, utiliza su comando de salida (`/exit` en Codex y Claude; consulta `/help` en agy) o `Ctrl+B x` tras guardar el trabajo. Los fallos del proceso pueden dejar un panel inactivo para diagnóstico; el atajo correspondiente lo reemplaza al abrirlo de nuevo. Usa `Ctrl+B w` para ver las ventanas, incluidas las sesiones ocultas. El apagado de WSL detiene los procesos; no equivale a suspenderlos.
+
+```sh
+axiz agent codex           # mostrar/ocultar en Developer; abrir desde una shell normal
+axiz agent claude --resume # retomar conversación si el cliente no está abierto
+axiz agent agy --resume
+```
+
+El comando `axiz agent` no crea otra sesión si ya existe un panel vivo para ese cliente en Developer. Cada proveedor conserva su propio historial. Los flags predeterminados de recuperación son `codex resume --last`, `claude --continue` y `agy -c`; se pueden cambiar en `developer.local.json` si la versión de la CLI utiliza otras opciones. Para consultas puntuales desde Codex, se dispone del siguiente mecanismo explícito:
+
+```sh
+axiz consult claude '¿Qué riesgos presenta este diseño de transacciones?'
+axiz consult agy '¿Hay una alternativa más sencilla a esta solución?'
+```
+
+Se solicita confirmación antes del envío. En ejecución no interactiva se requiere `--allow-send`, únicamente después de contar con autorización del usuario. El comando envía la pregunta desde un directorio temporal, no adjunta archivos del repositorio, no registra respuestas en el checkout y utiliza modo plan; Claude además deshabilita herramientas incorporadas y MCP en esa consulta. No es un aislamiento del sistema operativo: la configuración y políticas de cada proveedor siguen siendo relevantes. No pases credenciales, código restringido ni información corporativa a servicios no autorizados. Los agentes interactivos sí pueden leer el proyecto según sus permisos y deben respetar los mecanismos de aprobación. Modo plan no reemplaza controles de acceso.
+
+Si tus repositorios de trabajo tienen instrucciones comunes, utiliza `AGENTS.md`. Codex lo reconoce y Claude Code desde 2.1.277 (2.1.281 en ciertos entornos) lo lee cuando no hay un `CLAUDE.md` aplicable; comprueba `Project instructions` en `/config`. Antigravity también lo reconoce. AXiZ no crea archivos de instrucciones para ningún proveedor. En este repositorio las instrucciones locales, historiales y configuraciones privadas se excluyen de Git.
+
+Para cambios en paralelo, `axiz worktree` muestra los worktrees de Git y permite crear otro directorio y rama explícitamente. También puedes abrir un worktree directamente con `axiz dev /ruta/al/worktree`. Los asesores trabajan en plan por defecto; cualquier implementación paralela debe usar otro worktree. Un worktree separa archivos y ramas, no credenciales ni permisos. No se fusionan ramas, publican commits ni despliegan recursos automáticamente.
+
+#### Conda y perfiles
+
+Se detecta Conda existente en PATH, `CONDA_EXE` y rutas habituales de Miniforge/Miniconda/Anaconda. AXiZ no instala otra distribución ni crea o actualiza ambientes. El selector permite elegir un entorno existente; si ya hay un entorno activo distinto de `base`, lo propone mediante la selección actual. Puedes fijar un entorno por proyecto o indicar su ruta/nombre:
+
+```sh
+axiz dev ~/projects/credit-agent --conda credit-agent
+axiz dev ~/projects/merchant-ui --conda none
+```
+
+`--conda none` evita la activación gestionada; no desactiva una inicialización personal de Conda. El valor `conda` se resuelve a un prefijo existente con `conda env list --json`. Neovim, los clientes de programación, las tareas y las shells auxiliares usan `conda run --no-capture-output --prefix` y Basedpyright recibe el intérprete seleccionado si existe. AXiZ internamente usa el Python de Fedora, independiente de las versiones del proyecto. Una sesión ya existente mantiene su entorno; termina la sesión después de guardar el trabajo si necesitas cambiarlo. `uv` sigue disponible para proyectos que lo utilicen; usa `mise` si quieres administrar otros runtimes por proyecto.
+
+| Perfil | Archivos detectados | Uso |
+| --- | --- | --- |
+| `microservices` | `pom.xml`, Gradle, `pyproject.toml`, `package.json`, `.csproj` | Backend y servicios. |
+| `serverless` | SAM, `serverless.yml`, `host.json` | AWS Lambda y Azure Functions. |
+| `angular` | `angular.json` | TypeScript y frontend. |
+| `data-engineering` | `environment.yml`, `dbt_project.yml`, lock de Conda | SQL, pipelines y procesamiento de datos. |
+| `data-science` | Notebooks o directorio `notebooks` | Python, análisis y experimentos. |
+| `ai-agents` | `langgraph.json`, `agentcore.yaml`, configuración de evaluaciones | Desarrollo de aplicaciones con agentes. |
+| `infrastructure` | `.tf`, `Chart.yaml`, `infra/` | AWS, Azure, Terraform, Kubernetes y Helm. |
+
+La detección usa archivos del nivel raíz; no evalúa código ni recorre todo un monorepositorio. Los perfiles coincidentes se combinan y habilitan sus lenguajes junto con los lenguajes comunes. Puedes indicar otros perfiles manualmente, o una lista exacta de lenguajes. Los marcadores son orientativos: un YAML llamado `template.yaml` no garantiza que sea SAM. El menú de runtime/pruebas ofrece comandos según los archivos presentes; cada ejecución pide confirmación.
+
+#### Configuración de Developer
+
+El archivo `config/axiz/developer.json` contiene los valores predeterminados. Crea un override local en el directorio instalado (Settings muestra la ruta), sin editar el código Python ni Lua:
+
+```sh
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal/axiz"
+nvim "$cfg/developer.local.json"
+```
+
+Ejemplo mínimo:
+
+```json
+{
+  "project_roots": ["~/projects", "~/work"],
+  "scan_depth": 2,
+  "show_codex": true,
+  "editor": {"format_on_save": false, "indent": 4},
+  "projects": {
+    "~/projects/credit-agent": {
+      "conda": "credit-agent",
+      "profiles": ["ai-agents", "data-engineering"],
+      "languages": ["python", "sql", "yaml", "json", "docker", "toml"],
+      "tasks": {
+        "tests": {"Check": ["task", "check"]},
+        "runtime": {"API local": ["task", "run"]}
+      }
+    },
+    "~/projects/merchant-ui": {
+      "conda": "none",
+      "profiles": ["angular"],
+      "tasks": {"runtime": {"Angular": ["npm", "start"]}}
+    }
+  }
+}
+```
+
+Los objetos se combinan con los defaults, las listas se reemplazan y `null` permite eliminar una entrada de perfiles o proyectos. Define nuevos perfiles mediante `profiles` con `markers` y `languages`; agrega o quita lenguajes de la lista global `languages`, o fija la lista por proyecto. `editor.extra_plugins` acepta nombres de repositorios `autor/plugin` de confianza; añadirlos implica ejecutar código de terceros en Neovim. `agents` contiene las listas `command` y `resume` de cada cliente; consérvalas como arrays de argumentos, no cadenas de shell. Un nuevo lenguaje que no tenga un extra o servidor contemplado en `init.lua` necesita su plugin específico, además de la definición JSON. Las preferencias locales sobreviven a las reinstalaciones.
+
+`Taskfile.yml`, si existe, proporciona tareas de construcción y validación comunes para desarrolladores y CI. El menú reconoce `task --list`, `check`, `test`, `lint`, `run` y `build` (cuando existan), pytest, Ruff, Maven, npm, Compose, SAM y Azure Functions. Las tareas personalizadas se ejecutan con argumentos literales en el directorio del proyecto. No se ejecuta un build, un servidor ni un despliegue al entrar a Developer. `mise`, `task`, `watchexec`, SAM CLI, Azure Functions Core Tools, runtimes Java/Node y librerías de Python se utilizan si están instalados; los clientes que no se encuentran en DNF deben instalarse según su documentación. Los entornos Conda, `environment.yml`, los locks y las dependencias permanecen bajo control de cada proyecto.
 
 ### Containers
 
@@ -400,6 +549,7 @@ axiz-dev-terminal/
 ├── bin/axiz                   # CLI y sesiones tmux
 ├── scripts/                   # DNF, descargas, configuración, Windows, rollback
 ├── config/
+│   ├── nvim/                  # Configuración de arranque del IDE
 │   ├── axiz/                  # Banner, defaults e inspectores Python
 │   ├── zsh/                   # Shell, widgets y alias
 │   ├── windows/               # Perfil, PowerShell y esquemas
@@ -422,7 +572,7 @@ bash tests/tmux-smoke.sh
 python3 tools/build-release.py
 ```
 
-Las pruebas Python se ejecutan sin credenciales ni cuentas externas, con respuestas simuladas y un servidor HTTP loopback. CI añade análisis de Bash, sintaxis Zsh, Bats, tmux real con herramientas simuladas, validaciones de configuración en un contenedor Fedora y parsing PowerShell en Windows. La integración WSL real no se reproduce con un contenedor Linux: debe verificarse en un equipo Windows. Como prueba de aceptación, revisa la apertura del perfil y los glifos; prueba Home y los atajos; abre Developer a distintos tamaños; comprueba Docker, un Deployment de prueba, un perfil AWS de lectura, las cuatro bases de datos, Posting y un endpoint Ollama/vLLM de laboratorio. Repite la instalación y verifica rollback en un entorno desechable. Las pruebas offline no certifican compatibilidad con todos los servicios reales ni la ejecución de los workflows remotos.
+Las pruebas Python se ejecutan sin credenciales ni cuentas externas, con respuestas simuladas y un servidor HTTP loopback. CI añade análisis de Bash, sintaxis Zsh, Bats, tmux real con herramientas simuladas, validaciones de configuración en un contenedor Fedora y parsing PowerShell en Windows. La integración WSL real no se reproduce con un contenedor Linux: debe verificarse en un equipo Windows. Como prueba de aceptación, revisa la apertura del perfil y los glifos; prueba Home y los atajos; abre Developer a distintos tamaños; comprueba Docker, un Deployment de prueba, un perfil AWS de lectura, las cuatro bases de datos, Posting y un endpoint Ollama/vLLM de laboratorio. Comprueba también el IDE, los atajos F1–F6, la recuperación de conversaciones y la selección Conda en un proyecto de prueba. Repite la instalación y verifica rollback en un entorno desechable. Las pruebas offline no certifican compatibilidad con todos los servicios reales ni la ejecución de los workflows remotos.
 
 El workflow `release.yml` ejecuta CI antes de publicar un tag `vX.Y.Z`, que debe coincidir con `VERSION`. Construye el instalador y su SHA-256; no requiere subir binarios a la rama principal. La estructura está pensada para un repositorio limpio, sin archivos de trabajo personales.
 
@@ -432,7 +582,7 @@ Para mantener el proyecto en un repositorio GitHub vacío, inicializa Git en est
 git init -b main
 git add .
 git diff --cached --stat
-git commit -m "Release 1.2.0: engineering workspaces and resource explorers"
+git commit -m "Release 1.3.0: developer profiles and editor integration"
 git remote add origin URL_DE_TU_REPOSITORIO
 git push -u origin main
 ```
@@ -440,8 +590,8 @@ git push -u origin main
 Después de ejecutar las pruebas de aceptación y comprobar CI:
 
 ```sh
-git tag -a v1.2.0 -m "AXiZ Dev Terminal 1.2.0"
-git push origin v1.2.0
+git tag -a v1.3.0 -m "AXiZ Dev Terminal 1.3.0"
+git push origin v1.3.0
 ```
 
 Si ya existe un repositorio, reemplaza el código en una rama de trabajo y revisa el diff en lugar de inicializar otro. Retira del índice los antiguos documentos y previews que ya no forman parte del proyecto. No subas `dist/`, respaldos, archivos de conexión, cachés ni credenciales.

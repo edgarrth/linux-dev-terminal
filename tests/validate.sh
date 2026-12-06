@@ -7,6 +7,11 @@ if command -v zsh >/dev/null; then
 else
   printf 'AVISO: zsh no disponible; validacion de sintaxis Zsh omitida.\n'
 fi
+if command -v luac >/dev/null; then
+  luac -p config/nvim/init.lua
+elif command -v luac5.4 >/dev/null; then
+  luac5.4 -p config/nvim/init.lua
+fi
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 python3 bin/axiz --version
 python3 bin/axiz help >/dev/null

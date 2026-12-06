@@ -19,7 +19,7 @@ ROOT = HERE.parents[1] / 'config' if HERE.parent.name == 'bin' else HERE.parents
 RESOURCE_ROOT = HERE.parents[1] if HERE.parent.name == 'bin' else ROOT
 USER_CONFIG = ROOT / 'axiz/user.toml'
 sys.path.insert(0, str(ROOT / 'axiz'))
-from lib import ai, cloud, database, integrations, kube, local
+from lib import ai, cloud, database, integrations, kube, local, developer
 from lib.common import choose, attempt, launch, ask, show
 
 MODES = {'dev': ('Developer', 'Code · Git · Build · Tests'),
@@ -41,7 +41,7 @@ THEMES = ('axiz-dark', 'catppuccin-mocha', 'tokyo-night')
 TOOLS = {'git': 'lazygit', 'monitor': 'btop', 'files': 'yazi', 'editor': 'nvim',
          'k9s': 'k9s', 'lazydocker': 'lazydocker'}
 CORE = ('zsh', 'starship', 'eza', 'bat', 'fzf', 'zoxide', 'rg', 'fd', 'fastfetch', 'tmux', 'btop')
-EXTRAS = ('lazygit', 'atuin', 'nvim', 'yazi', 'delta', 'direnv', 'jq', 'yq', 'gh', 'glow', 'hyperfine', 'tldr', 'gum', 'k9s', 'lazydocker', 'aws', 'kubectl', 'helm', 'stern', 'docker', 'terraform', 'tofu', 'taws', 'psql', 'mysql', 'mongosh', 'redis-cli', 'harlequin', 'vi-mongo', 'posting', 'http', 'grpcurl', 'kcat', 'websocat', 'hurl', 'k6', 'hf', 'uv', 'nvtop', 'nvidia-smi', 'ncdu', 'lnav', 'promptfoo', 'mlflow', 'tensorboard')
+EXTRAS = ('lazygit', 'atuin', 'nvim', 'yazi', 'delta', 'direnv', 'jq', 'yq', 'gh', 'glow', 'hyperfine', 'tldr', 'gum', 'k9s', 'lazydocker', 'aws', 'kubectl', 'helm', 'stern', 'docker', 'terraform', 'tofu', 'taws', 'psql', 'mysql', 'mongosh', 'redis-cli', 'harlequin', 'vi-mongo', 'posting', 'http', 'grpcurl', 'kcat', 'websocat', 'hurl', 'k6', 'hf', 'uv', 'nvtop', 'nvidia-smi', 'ncdu', 'lnav', 'promptfoo', 'mlflow', 'tensorboard', 'codex', 'claude', 'agy', 'agent-deck', 'conda', 'mise', 'task', 'watchexec', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff', 'basedpyright', 'gitleaks', 'trivy')
 RESET = '\033[0m'
 
 
@@ -193,11 +193,39 @@ def launch_tool(name):
         return 1
 
 
-def open_shell():
-    os.execv('/usr/bin/zsh', ['/usr/bin/zsh', '-l'])
+def open_shell(prefix=''):
+    env = {**os.environ, 'AXIZ_PROJECT_CONDA': prefix}
+    cmd = developer.wrapped(['/usr/bin/zsh', '-l'], prefix)
+    os.execvpe(cmd[0], cmd, env)
 
 
-def pane(name):
+def pane(name, prefix='', project=None):
+    project = Path(project or Path.cwd())
+    if name in developer.AGENTS or name in ('resume-codex', 'resume-claude', 'resume-agy'):
+        # Exiting the client ends this pane rather than leaving a false active agent.
+        return developer.agent(name.removeprefix('resume-'), prefix, name.startswith('resume-'))
+    if name == 'editor':
+        attempt(developer.editor, project, prefix, theme_name())
+        open_shell(prefix)
+    if name == 'agent-deck':
+        print('Agent Deck (servidor tmux separado). Enter para abrir, W para worktrees.')
+        option = ask('Opción: Enter / W / Q').lower()
+        if option == 'w': attempt(developer.worktrees)
+        elif option != 'q':
+            if shutil.which('agent-deck'):
+                env = {k: v for k, v in os.environ.items() if k not in ('TMUX', 'TMUX_PANE')}
+                attempt(launch, ['agent-deck', '--tmux-socket', 'axiz-agent-deck'], env)
+            else: print('Agent Deck opcional no instalado. Consulta README.')
+        open_shell(prefix)
+    if name in ('tests', 'runtime'):
+        while True:
+            attempt(developer.task_menu, name, project, prefix)
+            if ask('Enter para abrir shell; R para tareas').lower() != 'r': break
+        open_shell(prefix)
+    if name == 'environment':
+        print('Proyecto:', project, '\nPerfiles:', ', '.join(developer.profiles(project)), '\nConda:', prefix or 'sin entorno seleccionado')
+        print('Usa conda env list, conda info, mise ls, task --list; consulta README para cambiar el entorno.')
+        open_shell(prefix)
     if name == 'banner':
         banner()
         try: input('Enter para cerrar el banner')
@@ -223,7 +251,7 @@ def pane(name):
           'api-tests': 'API testing: hurl --test suite.hurl / k6 run script.js (solo destinos autorizados).',
         }
         print(hints[name])
-    open_shell()
+    open_shell(prefix)
 
 
 def home(startup=False):
@@ -245,12 +273,13 @@ def home(startup=False):
 
 def settings_menu():
     while True:
-        choice = choose('Settings', [('Tema','theme'),('Diagnóstico','doctor'),('Sesiones tmux','sessions'),('Rutas de configuración','paths'),('Actualizar desde checkout local','update'),('Ayuda','help')])
+        choice = choose('Settings', [('Tema','theme'),('Diagnóstico','doctor'),('Sesiones tmux','sessions'),('Rutas de configuración','paths'),('Configurar IDE','ide'),('Actualizar desde checkout local','update'),('Ayuda','help')])
         if not choice: return
         if choice=='theme':
             t=choose('Theme',[(x,x) for x in THEMES])
             if t: main(['theme',t])
-        elif choice=='paths': print('Preferencias:',USER_CONFIG,'\nConexiones:',ROOT/'axiz/connections.toml')
+        elif choice=='paths': print('Preferencias:',USER_CONFIG,'\nConexiones:',ROOT/'axiz/connections.toml','\nDeveloper:',ROOT/'axiz/developer.local.json')
+        elif choice=='ide': main(['ide','setup'])
         elif choice=='update':
             path=ask('Checkout local revisado')
             if path: main(['update',path])
@@ -269,12 +298,13 @@ def layout_data(mode):
     return json.loads((RESOURCE_ROOT / 'layouts' / f'{mode}.json').read_text())
 
 
-def workspace(mode, directory, detached=False, live=False):
+def workspace(mode, directory, detached=False, live=False, conda=None):
     if not shutil.which('tmux'):
         raise RuntimeError('tmux no instalado. Ejecuta el instalador.')
     if not detached and not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise RuntimeError('Se necesita una terminal interactiva o --detached.')
-    cwd = Path(directory).expanduser().resolve(strict=True)
+    cwd = developer.select_project(directory, detached) if mode == 'dev' else Path(directory or '.').expanduser().resolve(strict=True)
+    if cwd is None: return
     if not cwd.is_dir(): raise RuntimeError('La ruta debe ser un directorio.')
     name = f'axiz-{mode}-{hashlib.sha256(os.fsencode(cwd)).hexdigest()[:10]}'
     base = tmux_base()
@@ -285,9 +315,11 @@ def workspace(mode, directory, detached=False, live=False):
     def tm(*args, capture_output=False):
         p = subprocess.run(base + list(args), check=True, text=True, capture_output=capture_output)
         return p.stdout.strip() if capture_output else ''
-    def pc(which): return shlex.join([sys.executable, '-B', str(HERE), '_pane', which])
+    prefix = ''
+    def pc(which): return shlex.join([sys.executable, '-B', str(HERE), '_pane', which, '--project', str(cwd), '--conda', prefix])
     exists = subprocess.run(base + ['has-session', '-t', '=' + name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if not exists:
+        if mode == 'dev': prefix = developer.select_conda(cwd, conda, detached)
         layout = layout_data(mode)
         size = shutil.get_terminal_size((120, 42))
         large = size.columns >= 160 and size.lines >= 42
@@ -295,22 +327,108 @@ def workspace(mode, directory, detached=False, live=False):
         try:
             first = tm('new-session', '-d', '-s', name, '-n', layout['name'], '-c', str(cwd), '-x', str(max(20, size.columns)), '-y', str(max(10, size.lines)), '-P', '-F', '#{pane_id}', pc(layout['primary']), capture_output=True)
             created = True
-            if mode=='dev' and large:
-                git = tm('split-window', '-h', '-l', '42%', '-t', first, '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('git'), capture_output=True)
-                tm('split-window', '-f', '-v', '-l', '28%', '-t', git, '-c', str(cwd), pc('shell'))
+            if mode == 'dev':
+                # Store context in tmux, not project files or a global shell environment.
+                install_dev_keys(tm)
+                tm('set-option', '-t', '=' + name, '@axiz_mode', 'dev')
+                tm('set-option', '-t', '=' + name, '@axiz_project', str(cwd))
+                tm('set-option', '-t', '=' + name, '@axiz_conda', prefix)
+                tm('set-option', '-p', '-t', first, '@axiz_role', 'editor')
+                if large:
+                    shell_pane = tm('split-window', '-f', '-v', '-l', '25%', '-t', first, '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('shell'), capture_output=True)
+                    tm('set-option', '-p', '-t', shell_pane, '@axiz_role', 'terminal')
+                if developer.config().get('show_codex', True) and shutil.which(developer.config()['agents']['codex']['command'][0]):
+                    if large:
+                        agent_pane = tm('split-window', '-h', '-l', '40%', '-t', first, '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('codex'), capture_output=True)
+                    else:
+                        agent_pane = tm('new-window', '-d', '-t', name + ':', '-n', 'codex', '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('codex'), capture_output=True)
+                    try:
+                        tm('set-option', '-p', '-t', agent_pane, '@axiz_role', 'codex')
+                    except subprocess.CalledProcessError:
+                        print('Codex salió antes de registrar el panel. Puedes reabrirlo con Ctrl+B F1.', file=sys.stderr)
             for window_name, app in layout['windows']:
-                if mode=='dev' and large and app=='git': continue
                 tm('new-window', '-d', '-t', name + ':', '-n', window_name, '-c', str(cwd), pc(app))
             tm('select-pane', '-t', first)
         except (OSError, subprocess.CalledProcessError):
             if created: subprocess.run(base + ['kill-session', '-t', '=' + name], check=False)
             raise
+    if exists and conda is not None:
+        print('Se conserva el entorno de la sesión existente; para cambiarlo cierra esa sesión tras guardar el trabajo.', file=sys.stderr)
     if detached:
         print(f'Sesión {name} lista. axiz {mode} {shlex.quote(str(cwd))} para entrar.')
     elif os.getenv('TMUX'):
         tm('switch-client', '-t', '=' + name)
     else:
         os.execvp(base[0], base + ['attach-session', '-t', '=' + name])
+
+
+DEV_KEYS = {'F1': 'codex', 'F2': 'claude', 'F3': 'agy', 'F4': 'agents', 'F5': 'terminal', 'F6': 'git'}
+
+
+def install_dev_keys(tm):
+    for key, role in DEV_KEYS.items():
+        command = shlex.join([sys.executable, '-B', str(HERE), '_toggle', role])
+        command += " '#{session_id}' '#{window_id}' '#{socket_path}'"
+        tm('bind-key', key, 'run-shell', command)
+
+
+def toggle_agent(role, session, window, socket, resume=False):
+    """Move a live pane, never restart it just to hide it."""
+    if not re.fullmatch(r'\$\d+', session) or not re.fullmatch(r'@\d+', window):
+        raise ValueError('Identificadores tmux inválidos.')
+    if not Path(socket).is_absolute() or Path(socket).name != tmux_base()[2]:
+        raise ValueError('Este atajo pertenece al servidor AXiZ del tema actual.')
+    base = ['tmux', '-S', socket]
+    def tm(*args):
+        return subprocess.run(base + list(args), check=True, text=True, capture_output=True).stdout.rstrip('\n')
+    if tm('show-options', '-qv', '-t', session, '@axiz_mode') != 'dev':
+        raise RuntimeError('Abre primero un espacio Developer (axiz dev).')
+    project = tm('show-options', '-qv', '-t', session, '@axiz_project')
+    prefix = tm('show-options', '-qv', '-t', session, '@axiz_conda')
+    def panes():
+        return [line.split('\t') for line in tm('list-panes', '-s', '-t', session, '-F', '#{pane_id}\t#{window_id}\t#{@axiz_role}\t#{pane_dead}\t#{window_name}').splitlines() if line]
+    rows = panes()
+    editor = next((r for r in rows if r[2] == 'editor' and r[3] == '0'), None)
+    if not editor:
+        raise RuntimeError('El editor de esta sesión se cerró. Abre un nuevo espacio Developer.')
+    if role in ('agents', 'git'):
+        target = next((r for r in rows if r[4] == role), None)
+        if not target:
+            raise RuntimeError('Ventana cerrada; usa Ctrl+B c y ejecuta la herramienta manualmente.')
+        tm('select-window', '-t', editor[1] if window == target[1] else target[1]); return 0
+    existing = next((r for r in rows if r[2] == role), None)
+    if existing and existing[3] == '1':
+        tm('kill-pane', '-t', existing[0]); existing = None
+    # F1-F3 toggle visibility; F5 does the same for the command terminal.
+    if existing and existing[1] == editor[1] and window == editor[1]:
+        tm('break-pane', '-d', '-s', existing[0], '-t', session + ':', '-n', role)
+        tm('select-pane', '-t', editor[0]); return 0
+    if existing and existing[1] != editor[1] and window == existing[1]:
+        tm('select-window', '-t', editor[1]); tm('select-pane', '-t', editor[0]); return 0
+    width, height = map(int, tm('display-message', '-p', '-t', editor[0], '#{window_width} #{window_height}').split())
+    wide = width >= 160 and height >= 42
+    # Only one coding agent in the editor window. Other agents keep running in
+    # their own windows, even when their processes are waiting for user input.
+    if role in developer.AGENTS:
+        for row in panes():
+            if row[2] in developer.AGENTS and row[2] != role and row[1] == editor[1]:
+                if row[3] == '1': tm('kill-pane', '-t', row[0])
+                else: tm('break-pane', '-d', '-s', row[0], '-t', session + ':', '-n', row[2])
+    if not existing:
+        if role in developer.AGENTS and not shutil.which(developer.config()['agents'][role]['command'][0]):
+            raise RuntimeError(f'{role} no instalado. Consulta README.')
+        pane_name = 'shell' if role == 'terminal' else ('resume-' + role if resume else role)
+        command = shlex.join([sys.executable, '-B', str(HERE), '_pane', pane_name, '--project', project, '--conda', prefix])
+        target_id = tm('new-window', '-d', '-t', session + ':', '-n', role, '-c', project, '-P', '-F', '#{pane_id}', command)
+        tm('set-option', '-p', '-t', target_id, '@axiz_role', role)
+        existing = next((r for r in panes() if r[0] == target_id), None)
+        if existing is None:
+            raise RuntimeError('El cliente se cerró durante el inicio.')
+    if wide and existing[1] != editor[1]:
+        split = ['-f', '-v', '-l', '25%'] if role == 'terminal' else ['-h', '-l', '40%']
+        tm('join-pane', '-d', *split, '-s', existing[0], '-t', editor[0])
+    tm('select-window', '-t', tm('display-message', '-p', '-t', existing[0], '#{window_id}'))
+    tm('select-pane', '-t', existing[0]); return 0
 
 
 def doctor():
@@ -323,6 +441,8 @@ def doctor():
         print(f'  {"OK" if path else "--":2}  {tool:12} {path or "no disponible"}')
         if not path and tool in CORE:
             missing.append(tool)
+    print('Conda:', developer.conda_exe() or 'no disponible')
+    print('IDE: axiz ide setup (Neovim >= 0.11.2).')
     print('Atuin gestionado por Axiz: sin auto-sync ni update-check; las integraciones personales no se sustituyen.')
     return 1 if missing else 0
 
@@ -334,14 +454,20 @@ def main(argv=None):
     sub = p.add_subparsers(dest='command')
     for mode, (label, desc) in MODES.items():
         parser = sub.add_parser(mode, help=f'{label}: {desc}')
-        parser.add_argument('directory', nargs='?', default='.')
+        parser.add_argument('directory', nargs='?', default=None if mode == 'dev' else '.')
+        if mode == 'dev': parser.add_argument('--conda', help='Nombre o ruta de un entorno Conda existente; none para no activar')
         parser.add_argument('--detached', action='store_true', help='Crear/reusar sesión sin adjuntarla')
     b = sub.add_parser('banner'); b.add_argument('--compact', action='store_true')
     i = sub.add_parser('info'); i.add_argument('--full', action='store_true')
     th = sub.add_parser('theme'); th.add_argument('name', choices=THEMES, nargs='?')
     u = sub.add_parser('update'); u.add_argument('checkout', type=Path); u.add_argument('options', nargs=argparse.REMAINDER)
     g = sub.add_parser('delta'); g.add_argument('git_args', nargs=argparse.REMAINDER)
-    internal = sub.add_parser('_pane'); internal.add_argument('name', choices=list(TOOLS)+list(INSPECTORS)+['banner','shell','logs','cloud-shell','terraform','posting','api-tests'])
+    internal = sub.add_parser('_pane'); internal.add_argument('name', choices=list(TOOLS)+list(INSPECTORS)+list(developer.AGENTS)+['resume-'+x for x in developer.AGENTS]+['banner','shell','logs','cloud-shell','terraform','posting','api-tests','agent-deck','tests','runtime','environment']); internal.add_argument('--project'); internal.add_argument('--conda',default='')
+    ide = sub.add_parser('ide', help='Abrir o preparar el IDE aislado'); ide.add_argument('action', choices=['open','setup'], nargs='?', default='open'); ide.add_argument('--conda')
+    consult = sub.add_parser('consult', help='Consulta explícita a un asesor'); consult.add_argument('provider', choices=['claude','agy']); consult.add_argument('question'); consult.add_argument('--allow-send', action='store_true', help='Confirma que el usuario ya autorizó el envío')
+    agent = sub.add_parser('agent', help='Mostrar/ocultar o recuperar un cliente de programación'); agent.add_argument('name', choices=list(developer.AGENTS)); agent.add_argument('--resume', action='store_true')
+    toggle = sub.add_parser('_toggle'); toggle.add_argument('role', choices=list(developer.AGENTS)+['agents','terminal','git']); toggle.add_argument('session'); toggle.add_argument('window'); toggle.add_argument('socket')
+    sub.add_parser('worktree', help='Listar y crear worktrees explícitamente')
     for cmd in ('startup','home','doctor','settings','sessions','help','context-alert','setting'):
         s = sub.add_parser(cmd)
         if cmd == 'setting': s.add_argument('key',choices=['banner','system_info','atuin','direnv','shortcuts','hotkeys'])
@@ -353,8 +479,19 @@ def main(argv=None):
     elif cmd=='banner': banner(args.compact)
     elif cmd=='info': info(args.full)
     elif cmd in ('startup','home'): home(cmd=='startup')
-    elif cmd in MODES: workspace(cmd,args.directory,args.detached)
-    elif cmd=='_pane': pane(args.name)
+    elif cmd in MODES: workspace(cmd,args.directory,args.detached,conda=getattr(args,'conda',None))
+    elif cmd=='_pane': return pane(args.name,args.conda,args.project)
+    elif cmd=='ide':
+        path=Path.cwd(); prefix=developer.select_conda(path,args.conda)
+        return developer.editor(path,prefix,theme_name(),args.action=='setup')
+    elif cmd=='consult': return developer.consult(args.provider,args.question,args.allow_send)
+    elif cmd=='worktree': return developer.worktrees()
+    elif cmd=='_toggle': return toggle_agent(args.role,args.session,args.window,args.socket)
+    elif cmd=='agent':
+        if not os.getenv('TMUX'): return developer.agent(args.name,developer.select_conda(Path.cwd()),args.resume)
+        socket=os.environ['TMUX'].split(',')[0]
+        current=subprocess.check_output(['tmux','-S',socket,'display-message','-p','-t',os.environ.get('TMUX_PANE',''), '#{session_id} #{window_id}'],text=True).split()
+        return toggle_agent(args.name,*current,socket,resume=args.resume)
     elif cmd=='settings': settings_menu()
     elif cmd=='doctor': return doctor()
     elif cmd=='sessions': return subprocess.call(tmux_base()+['list-sessions'])
@@ -379,6 +516,6 @@ def main(argv=None):
 if __name__ == '__main__':
     try:
         sys.exit(main())
-    except (RuntimeError, OSError, subprocess.CalledProcessError, ValueError) as err:
+    except (RuntimeError, OSError, subprocess.SubprocessError, ValueError) as err:
         print(f'Axiz: {err}', file=sys.stderr)
         sys.exit(1)

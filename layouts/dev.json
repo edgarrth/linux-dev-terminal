@@ -1,1 +1,13 @@
-{"name":"code","primary":"editor","windows":[["git","git"],["files","files"],["tests","shell"],["database","database-explorer"]]}
+{
+  "name": "editor",
+  "primary": "editor",
+  "windows": [
+    ["agents", "agent-deck"],
+    ["git", "git"],
+    ["tests", "tests"],
+    ["runtime", "runtime"],
+    ["database", "database-explorer"],
+    ["api", "api-explorer"],
+    ["environment", "environment"]
+  ]
+}

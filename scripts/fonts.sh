@@ -16,7 +16,7 @@ if [[ "$ft_fonts_ready" -eq 0 ]]; then
   # El archivo XZ es mucho menor que el ZIP de toda la familia.
   if fetch "https://github.com/ryanoasis/nerd-fonts/releases/download/$FT_NERD_FONTS_VERSION/JetBrainsMono.tar.xz" "$FT_TEMP/JetBrainsMono.tar.xz" &&
      verify_sha256 "$FT_NERD_FONTS_SHA" "$FT_TEMP/JetBrainsMono.tar.xz"; then
-    if python3 "$FT_ROOT/scripts/extract_fonts.py" "$FT_TEMP/JetBrainsMono.tar.xz" "$FT_FONTS" "$FT_BACKUP"
+    if /usr/bin/python3 "$FT_ROOT/scripts/extract_fonts.py" "$FT_TEMP/JetBrainsMono.tar.xz" "$FT_FONTS" "$FT_BACKUP"
     then
       printf '%s\n' "$FT_NERD_FONTS_VERSION" > "$ft_font_marker"
       ft_fonts_ready=1

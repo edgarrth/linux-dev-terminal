@@ -92,7 +92,7 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
     subprocess.run(['/usr/bin/zsh', '-n'], input=aliases.decode('utf-8'), text=True, check=True)
     repo = resources_dir.parent
     launcher_data = ('#!/usr/bin/env bash\n# Managed by axiz-dev-terminal\n'
-                     'exec python3 -B ' + shlex.quote(str(config_dir / 'axiz/cli.py')) + ' "$@"\n').encode()
+                     'exec /usr/bin/python3 -B ' + shlex.quote(str(config_dir / 'axiz/cli.py')) + ' "$@"\n').encode()
     cli = (repo / 'bin/axiz').read_bytes()
     compile(cli, 'axiz/cli.py', 'exec')
     changes = [
@@ -105,10 +105,10 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
     # All executable/configuration resources are copied into persistent storage,
     # so the extracted GitHub Release can be deleted immediately after install.
     for source, destination in [(resources_dir / name, config_dir / name)
-                                for name in ('axiz', 'fastfetch', 'atuin', 'delta')]+[
+                                for name in ('axiz', 'fastfetch', 'atuin', 'delta', 'nvim')]+[
                                (repo / name, config_dir / name) for name in ('themes', 'layouts')]:
         for resource in sorted(source.rglob('*')):
-            if not resource.is_file() or resource.name in ('user.toml', 'theme', 'connections.toml') or '__pycache__' in resource.parts:
+            if not resource.is_file() or resource.name in ('user.toml', 'theme', 'connections.toml', 'developer.local.json', 'lazy-lock.json', 'lazyvim.json') or '__pycache__' in resource.parts or resource.suffix == '.pyc' or resource.name in ('AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md') or any(part.startswith('.') for part in resource.relative_to(source).parts):
                 continue
             relative = resource.relative_to(source)
             logical = destination / relative

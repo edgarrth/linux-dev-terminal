@@ -19,4 +19,4 @@ source /etc/os-release
 [[ ${ID:-} == fedora ]] || { echo 'Solo Fedora.' >&2; exit 1; }
 ft_kernel=$(</proc/sys/kernel/osrelease)
 [[ ${ft_kernel,,} == *microsoft* ]] || { echo 'Solo Fedora WSL.' >&2; exit 1; }
-exec python3 "$FT_ROOT/scripts/rollback.py" --state "${XDG_STATE_HOME:-$HOME/.local/state}/fedora-dev-terminal" "$@"
+exec /usr/bin/python3 "$FT_ROOT/scripts/rollback.py" --state "${XDG_STATE_HOME:-$HOME/.local/state}/fedora-dev-terminal" "$@"

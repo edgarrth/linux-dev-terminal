@@ -47,6 +47,8 @@ Instala Starship (version fijada en config/versions.env) en ~/.local/bin si falt
 Conserva una version igual o posterior que ya tengas disponible.
 Configura AXiZ Dark, prompt de dos lineas, Git, lenguajes,
 entorno virtual, hora y contexto local de AWS/Kubernetes/Terraform.
+Developer: axiz ide setup prepara LazyVim (Neovim >= 0.11.2).
+Detecta Conda existente; Codex, Claude, agy y Agent Deck son clientes externos.
 No instala runtimes de desarrollo, Docker Engine, clústeres, servidores de BD,
 Ollama, vLLM ni modelos de IA.
 Python 3 se instala como dependencia del instalador si hace falta.

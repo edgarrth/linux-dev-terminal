@@ -145,3 +145,10 @@ if [[ -t 1 && -z ${TMUX:-} && -z ${SSH_CONNECTION:-} && -z ${AXIZ_WELCOME_SHOWN:
   export AXIZ_WELCOME_SHOWN=1
   "$HOME/.local/bin/axiz" startup || true
 fi
+
+# The selected project environment is explicit; never create or update it here.
+if [[ -n ${AXIZ_PROJECT_CONDA:-} && ${CONDA_PREFIX:-} != "$AXIZ_PROJECT_CONDA" ]]; then
+  if (( $+functions[conda] )); then
+    conda activate "$AXIZ_PROJECT_CONDA" || print -u2 'AXiZ: no se pudo activar el entorno Conda del proyecto.'
+  fi
+fi

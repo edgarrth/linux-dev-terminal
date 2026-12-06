@@ -28,7 +28,7 @@ if [[ "$FT_SKIP_WINDOWS" -eq 0 ]]; then
 fi
 
 if [[ -n "$ft_localappdata" && -n "${WSL_DISTRO_NAME:-}" ]]; then
-  if python3 "$FT_ROOT/scripts/windows_bridge.py" --local-appdata "$ft_localappdata" \
+  if /usr/bin/python3 "$FT_ROOT/scripts/windows_bridge.py" --local-appdata "$ft_localappdata" \
     --distro "$ft_distro" --user "$ft_user" --backup-dir "$FT_BACKUP" > "$FT_BACKUP/windows-bridge.stdout.json"; then
     FT_WINDOWS_STATUS='perfil Fedora Dev creado'
   else
@@ -39,13 +39,13 @@ if [[ -n "$ft_localappdata" && -n "${WSL_DISTRO_NAME:-}" ]]; then
     if ft_font_win=$(wslpath -w "$FT_FONTS" 2>>"$FT_BACKUP/windows-discovery.log") &&
        ft_backup_win=$(wslpath -w "$FT_BACKUP" 2>>"$FT_BACKUP/windows-discovery.log") &&
        [[ -n "$ft_font_win" && -n "$ft_backup_win" ]]; then
-      ft_font_payload=$(python3 - "$ft_font_win" "$ft_backup_win" <<'PY_WIN_CONFIG'
+      ft_font_payload=$(/usr/bin/python3 - "$ft_font_win" "$ft_backup_win" <<'PY_WIN_CONFIG'
 import base64, json, sys
 print(base64.b64encode(json.dumps({'font_dir': sys.argv[1], 'backup_dir': sys.argv[2]}).encode()).decode())
 PY_WIN_CONFIG
       )
       # Reemplaza una entrada anterior para evitar flags /p o /l sobre base64.
-      ft_font_wslenv=$(python3 - "${WSLENV:-}" <<'PY_WIN_ENV'
+      ft_font_wslenv=$(/usr/bin/python3 - "${WSLENV:-}" <<'PY_WIN_ENV'
 import sys
 parts = [part for part in sys.argv[1].split(':') if part and part.split('/')[0] != 'FEDORA_DEV_WINDOWS_CONFIG']
 print(':'.join(parts + ['FEDORA_DEV_WINDOWS_CONFIG']))
@@ -55,7 +55,7 @@ PY_WIN_ENV
         WSLENV="$ft_font_wslenv" \
         "$ft_ps" -NoProfile -NonInteractive -Command - < "$FT_ROOT/config/windows/install-font.ps1" \
         > "$FT_BACKUP/windows-font-install.log" 2>&1 &&
-        python3 - "$FT_BACKUP/windows-fonts/complete.json" <<'PY_WIN_VERIFY'
+        /usr/bin/python3 - "$FT_BACKUP/windows-fonts/complete.json" <<'PY_WIN_VERIFY'
 import json, pathlib, sys
 try:
     receipt = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
@@ -78,7 +78,7 @@ PY_WIN_VERIFY
     fi
   fi
 else
-  python3 "$FT_ROOT/scripts/windows_bridge.py" --manual-only --distro "$ft_distro" \
+  /usr/bin/python3 "$FT_ROOT/scripts/windows_bridge.py" --manual-only --distro "$ft_distro" \
     --user "$ft_user" --backup-dir "$FT_BACKUP" > "$FT_BACKUP/windows-bridge.stdout.json"
   FT_WINDOWS_STATUS='fragmento preparado para instalacion manual'
   if [[ "$FT_SKIP_WINDOWS" -eq 0 ]]; then

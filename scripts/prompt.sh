@@ -4,7 +4,7 @@ info 'Preparando Starship...'
 export PATH="$HOME/.local/bin:$PATH"
 ft_keep_starship=0
 if command -v starship >/dev/null && ft_starship_version=$(starship --version 2>/dev/null); then
-  if python3 - "$ft_starship_version" "$FT_STARSHIP_VERSION" <<'PY_STARSHIP_VERSION'
+  if /usr/bin/python3 - "$ft_starship_version" "$FT_STARSHIP_VERSION" <<'PY_STARSHIP_VERSION'
 import re, sys
 match = re.search(r'\bstarship\s+(\d+)\.(\d+)\.(\d+)', sys.argv[1])
 sys.exit(0 if match and tuple(map(int, match.groups())) >= tuple(map(int, sys.argv[2].lstrip('v').split('.'))) else 1)

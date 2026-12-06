@@ -1,0 +1,58 @@
+{
+  "project_roots": ["~/projects", "~/proyectos", "~/src", "~/workspace"],
+  "scan_depth": 3,
+  "show_codex": true,
+  "profiles": {
+    "microservices": {
+      "markers": ["pom.xml", "build.gradle*", "pyproject.toml", "package.json", "*.csproj"],
+      "languages": ["java", "python", "typescript", "docker", "json", "yaml", "xml", "dotnet"]
+    },
+    "serverless": {
+      "markers": ["template.yaml", "template.yml", "samconfig.toml", "serverless.yml", "serverless.yaml", "host.json"],
+      "languages": ["python", "typescript", "java", "json", "yaml"]
+    },
+    "angular": {
+      "markers": ["angular.json"],
+      "languages": ["angular", "typescript", "html", "css", "json", "scss"]
+    },
+    "data-engineering": {
+      "markers": ["environment.yml", "environment.yaml", "conda-lock.yml", "dbt_project.yml"],
+      "languages": ["python", "sql", "yaml", "toml"]
+    },
+    "data-science": {
+      "markers": ["*.ipynb", "notebooks"],
+      "languages": ["python", "sql", "json"]
+    },
+    "ai-agents": {
+      "markers": ["langgraph.json", "agentcore.yaml", ".bedrock_agentcore.yaml", "promptfooconfig.yaml"],
+      "languages": ["python", "yaml", "json"]
+    },
+    "infrastructure": {
+      "markers": ["*.tf", "*.tf.json", "Chart.yaml", "infra", "terraform"],
+      "languages": ["terraform", "helm", "docker", "yaml", "json"]
+    }
+  },
+  "languages": ["java", "python", "angular", "typescript", "html", "css", "yaml", "json", "properties", "docker", "terraform", "helm", "sql", "toml", "bash", "markdown", "xml", "go", "rust", "dotnet", "scss"],
+  "editor": {
+    "format_on_save": false,
+    "indent": 4,
+    "indent_guides": true,
+    "extra_plugins": [],
+    "base_languages": ["yaml", "json", "properties", "docker", "toml", "bash", "markdown", "xml", "sql"]
+  },
+  "agents": {
+    "codex": {
+      "command": ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"],
+      "resume": ["codex", "resume", "--last", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
+    },
+    "claude": {
+      "command": ["claude", "--permission-mode", "plan"],
+      "resume": ["claude", "--continue", "--permission-mode", "plan"]
+    },
+    "agy": {
+      "command": ["agy", "--mode=plan"],
+      "resume": ["agy", "-c", "--mode=plan"]
+    }
+  },
+  "projects": {}
+}

@@ -19,6 +19,8 @@ def build():
     for folder in ('scripts', 'config', 'bin', 'layouts', 'themes'):
         files += [p for p in (ROOT / folder).rglob('*') if p.is_file()
                   and '__pycache__' not in p.parts and p.suffix != '.pyc'
+                  and not any(part.startswith('.') for part in p.relative_to(ROOT).parts)
+                  and p.name not in ('developer.local.json', 'lazy-lock.json', 'lazyvim.json', 'AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md')
                   and p.relative_to(ROOT).as_posix() not in ('config/axiz/user.toml', 'config/axiz/theme', 'config/axiz/connections.toml')]
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode='w', format=tarfile.USTAR_FORMAT) as archive:

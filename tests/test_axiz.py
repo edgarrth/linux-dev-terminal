@@ -60,7 +60,7 @@ class AxizTests(unittest.TestCase):
     def test_persistent_install_and_version(self):
         self.configure()
         self.assertTrue(os.access(self.bin/'axiz', os.X_OK))
-        self.assertEqual(self.cli('--version').stdout.strip(), 'Axiz Dev Terminal 1.2.0')
+        self.assertEqual(self.cli('--version').stdout.strip(), 'Axiz Dev Terminal ' + (ROOT/'VERSION').read_text().strip())
         self.assertIn('AI Engineering', self.cli('help').stdout)
         self.assertIn('AXIZ ENGINEERING WORKSPACE', self.cli('banner').stdout)
         self.assertTrue((self.config/'layouts/ia.json').is_file())

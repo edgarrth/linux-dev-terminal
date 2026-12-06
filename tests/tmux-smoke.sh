@@ -16,14 +16,24 @@ export HOME="$work/home"
 mkdir -p "$HOME" "$work/project with spaces"
 # Fake all TUIs: keep panes alive, without invoking external tools or APIs.
 mkdir "$work/fakebin"
-for tool in lazygit btop yazi nvim k9s lazydocker; do
+for tool in lazygit btop yazi nvim k9s lazydocker codex claude agy; do
   printf '#!/bin/sh\nexec sleep 120\n' > "$work/fakebin/$tool"
   chmod +x "$work/fakebin/$tool"
 done
 export PATH="$work/fakebin:$PATH"
 python3 bin/axiz dev "$work/project with spaces" --detached
 name=$(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions -F '#S')
-[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:code" | wc -l) -eq 3 ]]
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:editor" | wc -l) -eq 3 ]]
+# Exercise hide/show without relaunch and lazy advisor creation on the real server.
+read -r sid wid socket < <(tmux -L "$AXIZ_TMUX_SOCKET" display-message -p -t "$name:editor" '#{session_id} #{window_id} #{socket_path}')
+codex_pane=$(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -s -t "$name" -F '#{pane_id} #{@axiz_role}' | awk '$2=="codex" {print $1}')
+python3 bin/axiz _toggle codex "$sid" "$wid" "$socket"
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:editor" | wc -l) -eq 2 ]]
+python3 bin/axiz _toggle codex "$sid" "$wid" "$socket"
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:editor" -F '#{pane_id}' | grep -Fc "$codex_pane") -eq 1 ]]
+python3 bin/axiz _toggle claude "$sid" "$wid" "$socket"
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:editor" -F '#{@axiz_role}' | grep -c '^claude$') -eq 1 ]]
+[[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -s -t "$name" -F '#{pane_id}' | grep -Fc "$codex_pane") -eq 1 ]]
 python3 bin/axiz dev "$work/project with spaces" --detached
 [[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions | wc -l) -eq 1 ]]
 export COLUMNS=80 LINES=24

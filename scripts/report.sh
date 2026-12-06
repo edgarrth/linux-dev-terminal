@@ -25,7 +25,9 @@ USO
 6. Tras visitar un directorio, z parte-del-nombre vuelve a el; zi es interactivo.
 7. axiz abre el menu de 8 espacios; Alt+0..8, Alt+M funcionan desde Zsh.
    axiz doctor diagnostica los paquetes y axiz theme permite elegir temas.
-8. La rama Git aparece dentro de un repositorio. El entorno virtual y los
+8. Para preparar el editor de desarrollo: axiz ide setup.
+   axiz dev abre proyectos; Ctrl+B F1/F2/F3 alterna los clientes de programación.
+9. La rama Git aparece dentro de un repositorio. El entorno virtual y los
    lenguajes aparecen cuando corresponda. No se crean datos de ejemplo.
 
 WINDOWS MANUAL (solo si la automatizacion no se completo)

@@ -26,7 +26,7 @@ prepare_extra_tools() {
     esac
     info "Fallback upstream verificado para $name..."
     if fetch "$url" "$FT_TEMP/$asset" && verify_sha256 "$expected" "$FT_TEMP/$asset" && \
-      python3 "$FT_ROOT/scripts/extract_tools.py" "$FT_TEMP/$asset" "$FT_TEMP/extra-bins" "${wanted[@]}"; then
+      /usr/bin/python3 "$FT_ROOT/scripts/extract_tools.py" "$FT_TEMP/$asset" "$FT_TEMP/extra-bins" "${wanted[@]}"; then
       printf 'Preparado %s para ~/.local/bin (instalacion registrada en manifiesto).\n' "$name"
     else
       local binary

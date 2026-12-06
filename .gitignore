@@ -16,3 +16,23 @@ config/axiz/connections.toml
 *.key
 *.p12
 *.kubeconfig
+
+# Local developer preferences and editor state
+config/axiz/developer.local.json
+**/lazy-lock.json
+**/lazyvim.json
+**/.lazy.lua
+**/.claude/
+**/.codex/
+**/.agents/
+**/.gemini/
+**/.antigravity/
+**/.agent-deck/
+**/AGENTS.md
+**/CLAUDE.md
+**/CLAUDE.local.md
+**/GEMINI.md
+**/.env.*
+**/.mcp.json
+**/.worktrees/
+*.swp
