@@ -1,0 +1,146 @@
+# Fedora Dev: Catppuccin Mocha, prompt en dos lineas.
+# Cambia este archivo para personalizar el prompt; el instalador hace respaldo.
+"$schema" = 'https://starship.rs/config-schema.json'
+add_newline = true
+command_timeout = 1000
+palette = 'mocha'
+format = """
+[](red)\
+$os$username\
+[](fg:red bg:peach)\
+$directory\
+[](fg:peach bg:yellow)\
+$git_branch$git_status\
+[](fg:yellow bg:green)\
+$python$nodejs$golang$rust$java\
+[](fg:green bg:sapphire)\
+${custom.venv}$conda\
+[](fg:sapphire bg:lavender)\
+$time\
+[](fg:lavender)\
+$aws$kubernetes$terraform$cmd_duration\
+$line_break$character"""
+
+[palettes.mocha]
+crust = '#11111b'
+base = '#1e1e2e'
+text = '#cdd6f4'
+red = '#f38ba8'
+peach = '#fab387'
+yellow = '#f9e2af'
+green = '#a6e3a1'
+sapphire = '#74c7ec'
+lavender = '#b4befe'
+mauve = '#cba6f7'
+
+[os]
+disabled = false
+style = 'fg:crust bg:red'
+format = '[ $symbol]($style)'
+[os.symbols]
+Fedora = ' '
+Linux = ' '
+
+[username]
+show_always = true
+style_user = 'fg:crust bg:red'
+style_root = 'bold fg:crust bg:red'
+format = '[$user ]($style)'
+
+[directory]
+style = 'fg:crust bg:peach'
+format = '[  $path($read_only) ]($style)'
+truncation_length = 3
+truncation_symbol = '…/'
+truncate_to_repo = false
+read_only = ' '
+
+[git_branch]
+symbol = ' '
+style = 'fg:crust bg:yellow'
+format = '[ $symbol$branch ]($style)'
+
+[git_status]
+style = 'fg:crust bg:yellow'
+format = '[($all_status$ahead_behind) ]($style)'
+modified = '!${count}'
+untracked = '?${count}'
+staged = '+${count}'
+deleted = '-${count}'
+ahead = '↑${count}'
+behind = '↓${count}'
+diverged = '↑${ahead_count}↓${behind_count}'
+
+[python]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[ $symbol$version ]($style)'
+
+[nodejs]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[ $symbol$version ]($style)'
+
+[golang]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[ $symbol$version ]($style)'
+
+[rust]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[ $symbol$version ]($style)'
+
+[java]
+symbol = ' '
+style = 'fg:crust bg:green'
+format = '[ $symbol$version ]($style)'
+
+# Solo lee el nombre del entorno local. No ejecuta codigo del proyecto.
+[custom.venv]
+when = 'test -n "$VIRTUAL_ENV"'
+command = 'printf "%s" "${VIRTUAL_ENV##*/}"'
+shell = ['/bin/sh']
+format = '[ \($output\) ](fg:crust bg:sapphire)'
+
+[conda]
+ignore_base = true
+format = '[ $symbol$environment ](fg:crust bg:sapphire)'
+
+[time]
+disabled = false
+time_format = '%R'
+format = '[  $time ](fg:crust bg:lavender)'
+
+[line_break]
+disabled = false
+
+[character]
+success_symbol = '[❯](bold green)'
+error_symbol = '[❯](bold red)'
+vimcmd_symbol = '[❮](bold mauve)'
+
+[cmd_duration]
+min_time = 2000
+format = '[ $duration](fg:yellow)'
+
+# Contexto LOCAL: no autentica ni consulta servicios cloud.
+# No instala AWS CLI, kubectl ni Terraform.
+[aws]
+disabled = false
+force_display = false
+symbol = '󰸏 '
+style = 'fg:peach'
+format = '[ $symbol($profile )($region)]($style)'
+
+[kubernetes]
+disabled = false
+symbol = '󱃾 '
+style = 'fg:sapphire'
+format = '[ $symbol$context( / $namespace)]($style)'
+
+[terraform]
+disabled = false
+symbol = '󱁢 '
+style = 'fg:mauve'
+format = '[ $symbol$workspace]($style)'

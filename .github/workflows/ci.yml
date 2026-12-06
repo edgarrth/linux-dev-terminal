@@ -1,0 +1,60 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install validation tools
+        run: sudo apt-get update && sudo apt-get install -y zsh shellcheck shfmt bats
+      - name: Lint Bash (errors) and parse with shfmt
+        run: |
+          shellcheck -x --severity=error install.sh uninstall.sh tests/validate.sh
+          for file in install.sh uninstall.sh scripts/*.sh tests/validate.sh; do shfmt -ln bash "$file" > /dev/null; done
+      - name: Offline tests, Zsh syntax and reproducible build
+        run: bash tests/validate.sh
+  fedora:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check DNF package availability, integration files and Starship prompt in Fedora 44
+        run: |
+          docker run --rm -v "$PWD:/source:ro" fedora:44 bash -euc '
+            dnf install -y zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zoxide ripgrep fd-find git python3 tar gzip xz fontconfig ca-certificates shadow-utils /usr/bin/curl
+            cp -a /source /tmp/repo && cd /tmp/repo
+            bash tests/validate.sh
+            test -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+            test -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+            fzf --zsh >/dev/null
+            export HOME=$(mktemp -d)
+            export FT_ROOT=$PWD FT_TEMP=$(mktemp -d) FT_BACKUP=$(mktemp -d)
+            mkdir -p "$HOME/.local/bin"
+            source config/versions.env
+            source scripts/common.sh
+            source scripts/prompt.sh
+            install_starship
+            validate_prompt
+          '
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Parse PowerShell helper without modifying Windows
+        shell: pwsh
+        run: |
+          $tokens = $null; $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'config/windows/install-font.ps1').Path, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
