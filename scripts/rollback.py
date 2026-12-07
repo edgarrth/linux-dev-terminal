@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Conservative rollback of journaled changes, newest first. No shared dependencies removed."""
+"""Rollback conservador de los cambios registrados, del más nuevo al más antiguo. No elimina dependencias."""
+
 import argparse
 import hashlib
 import json
@@ -22,7 +23,7 @@ def read_json(path):
 
 
 def restore_file(path, installed, previous=None, mode=0o600, previous_hash=None):
-    """Restore only when current bytes match the installation or the prior state."""
+    """Restaura solo si el contenido actual coincide con lo instalado o con el estado anterior."""
     if path.is_symlink():
         raise RuntimeError(f'Enlace inesperado; se conserva: {path}')
     before = previous.read_bytes() if previous is not None else None
@@ -30,7 +31,7 @@ def restore_file(path, installed, previous=None, mode=0o600, previous_hash=None)
         raise RuntimeError(f'Respaldo modificado: {previous}')
     current = path.read_bytes() if path.exists() else None
     if current == before:
-        return  # Already rolled back, or write failed before changing the file.
+        return  # Ya revertido, o la escritura falló antes de cambiar el archivo.
     if current is None or digest(current) != installed:
         raise RuntimeError(f'Archivo modificado tras la instalacion; se conserva: {path}')
     if before is None:
@@ -49,9 +50,13 @@ def restore_linux(folder):
         target = Path(record['path'])
         if logical.resolve() != target:
             raise RuntimeError(f'Cambio el destino del archivo; se conserva: {logical}')
-        restore_file(target, record['installed_sha256'],
-                     Path(record['backup']) if record['existed'] else None,
-                     record['mode'], record.get('previous_sha256'))
+        restore_file(
+            target,
+            record['installed_sha256'],
+            Path(record['backup']) if record['existed'] else None,
+            record['mode'],
+            record.get('previous_sha256'),
+        )
 
 
 def restore_windows(folder):
@@ -62,7 +67,7 @@ def restore_windows(folder):
     if not data.get('changed') or not data.get('fragment_path'):
         return
     path = Path(data['fragment_path'])
-    # A missing Windows mount is not evidence that the profile was removed.
+    # Que Windows no esté montado no prueba que el perfil se haya eliminado.
     if not path.parent.is_dir():
         raise RuntimeError(f'Carpeta Windows inaccesible: {path.parent}')
     previous = Path(data['previous_backup']) if data.get('previous_backup') else None
@@ -109,18 +114,36 @@ def restore_shell(folder, username):
     print(f'Shell restaurada: {previous}')
 
 
-def pending(state):
+def pending(*states):
+    """Instalaciones sin revertir de uno o varios directorios de estado, de la más nueva a la más antigua."""
+    folders = [p for state in states for p in pending_in(state)]
+    return sorted(folders, key=created, reverse=True)
+
+
+def created(folder):
+    marker = folder / 'created-ns'
+    return int(marker.read_text()) if marker.exists() else folder.stat().st_mtime_ns
+
+
+def pending_in(state):
     directory = state / 'backups'
-    return sorted((p for p in directory.iterdir() if p.is_dir() and not p.is_symlink()
-                   and (p / 'repo-version').is_file() and not (p / 'rolled-back').exists()),
-                  key=lambda p: int((p / 'created-ns').read_text()) if (p / 'created-ns').exists() else p.stat().st_mtime_ns, reverse=True) if directory.is_dir() else []
+    if not directory.is_dir():
+        return []
+    return [
+        p
+        for p in directory.iterdir()
+        if p.is_dir()
+        and not p.is_symlink()
+        and (p / 'repo-version').is_file()
+        and not (p / 'rolled-back').exists()
+    ]
 
 
 def rollback(folder, username, home):
     if (folder / 'user.txt').read_text().strip() != username:
         raise RuntimeError(f'Respaldo de otro usuario: {folder}')
     print(f'Revirtiendo: {folder}')
-    # Each operation is retryable; keep all backups even after success.
+    # Cada paso se puede reintentar; los respaldos se conservan incluso tras revertir.
     restore_windows(folder)
     restore_linux(folder)
     restore_shell(folder, username)
@@ -130,24 +153,27 @@ def rollback(folder, username, home):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--state', type=Path, required=True)
+    parser.add_argument('--state', type=Path, action='append', required=True, help='Repetible')
     parser.add_argument('--latest', action='store_true')
     args = parser.parse_args()
-    if not args.state.is_absolute():
+    if not all(state.is_absolute() for state in args.state):
         parser.error('--state debe ser absoluto')
     username = pwd.getpwuid(os.getuid()).pw_name
     home = Path.home()
-    folders = pending(args.state)
+    folders = pending(*args.state)
     if not folders:
         print('No hay instalaciones pendientes registradas por el repositorio.')
     try:
         for folder in folders[:1] if args.latest else folders:
             rollback(folder, username, home)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
-        print(f'Rollback detenido: {exc}\nLos respaldos se conservan. Revisa el conflicto antes de reintentar.', file=sys.stderr)
+        print(
+            f'Rollback detenido: {exc}\nLos respaldos se conservan. Revisa el conflicto antes de reintentar.',
+            file=sys.stderr,
+        )
         return 1
     print('Paquetes DNF, fuentes Linux/Windows e historial se conservan deliberadamente.')
-    print('Reinicia la terminal. Las instalaciones del script monolitico anterior requieren restauracion manual.')
+    print('Reinicia la terminal para cargar la configuracion restaurada.')
     return 0
 
 

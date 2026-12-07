@@ -1,77 +1,83 @@
 # shellcheck shell=bash
+# LEEME.txt en el respaldo y resumen final. Las instrucciones de Windows solo aparecen en WSL.
 write_report() {
-# Genera ejemplos de recuperacion con argumentos escapados para Bash.
-printf -v ft_font_arg '%q' "$FT_FONTS"
-printf -v ft_old_shell_arg '%q' "$ft_previous_shell"
-printf -v ft_user_arg '%q' "$ft_user"
-cat > "$FT_BACKUP/LEEME.txt" <<END_REPORT
-AXIZ DEV TERMINAL $FT_VERSION
-Usuario: $ft_user
-Distribucion WSL: $ft_distro
-Configuracion Zsh: $ft_zshrc
-Recursos propios: $FT_CONFIG
-Fuente descargada: $FT_FONTS
-Shell anterior: $ft_previous_shell
-Shell: $FT_SHELL_STATUS
-Windows Terminal: $FT_WINDOWS_STATUS
-Fuente: $FT_FONT_STATUS
+  local font_arg old_shell_arg user_arg
+  printf -v font_arg '%q' "$AX_FONTS"
+  printf -v old_shell_arg '%q' "$AX_PREVIOUS_SHELL"
+  printf -v user_arg '%q' "$AX_USER"
+  {
+    cat <<END_REPORT
+AXIZ DEV TERMINAL $AX_VERSION
+Usuario: $AX_USER
+Sistema: ${PRETTY_NAME:-Fedora}
+Configuracion Zsh: $AX_ZSHRC
+Recursos propios: $AX_CONFIG
+Fuente: $AX_FONT_STATUS
+Shell anterior: $AX_PREVIOUS_SHELL
+Shell: $AX_SHELL_STATUS
+Windows Terminal: $AX_WINDOWS_STATUS
 
 USO
-1. Abre Windows Terminal y selecciona Axiz Dev ($ft_distro).
-2. Si la fuente no aparece, cierra la app al terminar tus sesiones y vuelve a abrirla.
-3. Desde una sesion Fedora existente, puedes iniciar Zsh con: zsh
-4. ll / la / lt muestran archivos; bat archivo muestra codigo.
-5. Ctrl+R busca historial (Atuin si está activo; si no, fzf), Ctrl+T busca archivos, Alt+C busca carpetas.
-6. Tras visitar un directorio, z parte-del-nombre vuelve a el; zi es interactivo.
-7. axiz abre el menu de 8 espacios; Alt+0..8, Alt+M funcionan desde Zsh.
-   axiz doctor diagnostica los paquetes y axiz theme permite elegir temas.
-8. Para preparar el editor de desarrollo: axiz ide setup.
-   axiz dev abre proyectos; Ctrl+B F1/F2/F3 alterna los clientes de programación.
-9. La rama Git aparece dentro de un repositorio. El entorno virtual y los
-   lenguajes aparecen cuando corresponda. No se crean datos de ejemplo.
+1. Abre una terminal nueva (o ejecuta: zsh) y selecciona la fuente
+   JetBrainsMono Nerd Font Mono en tu emulador de terminal para ver los iconos.
+2. axiz doctor diagnostica las herramientas; axiz home muestra la bienvenida.
+3. axiz abre el menu de los 8 espacios; Alt+0..8 y Alt+M funcionan desde Zsh.
+4. axiz ide setup prepara el editor; axiz dev abre un proyecto y Ctrl+B F1/F2/F3
+   alterna los clientes de programacion.
+5. Ctrl+R busca historial, Ctrl+T archivos y Alt+C carpetas; ll / la / lt listan
+   archivos, bat muestra codigo y z / zi saltan a directorios visitados.
+END_REPORT
+    if is_wsl; then
+      cat <<END_WSL
 
-WINDOWS MANUAL (solo si la automatizacion no se completo)
-Abre esta carpeta en el Explorador desde Fedora:
-  explorer.exe "\$(wslpath -w $ft_font_arg)"
-Selecciona los cuatro .ttf y elige Instalar para tu usuario Windows.
-Para el perfil, abre desde Win+R:
-  %LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\FedoraWslDev
-Crea la carpeta si no existe y copia alli el archivo
-windows-terminal-fragment.json de este respaldo, conservando un solo fragmento
-para esta distro/usuario. Luego abre Windows Terminal.
-Si WSL_DISTRO_NAME no estaba definido, revisa --distribution en el JSON y usa
-el nombre exacto que muestra wsl.exe --list --quiet.
+WINDOWS (solo WSL; si la automatizacion no se completo)
+Perfil: abre Windows Terminal y selecciona "Axiz Dev (${AX_DISTRO:-Fedora})".
+Fuente: abre la carpeta en el Explorador y elige "Instalar" en los cuatro .ttf:
+  explorer.exe "\$(wslpath -w $font_arg)"
+Perfil manual: copia windows-terminal-fragment.json de este respaldo en
+  %LOCALAPPDATA%\\Microsoft\\Windows Terminal\\Fragments\\FedoraWslDev
+conservando un solo fragmento por distro/usuario. Si WSL_DISTRO_NAME no estaba
+definido, ajusta --distribution con el nombre que muestra: wsl.exe --list --quiet
+Para retirar el perfil usa la ruta fragment_path de windows-bridge-result.json.
+END_WSL
+    fi
+    cat <<END_ROLLBACK
 
-RESPALDOS / CAMBIOS
+RESPALDOS Y REVERSION
 Ejecuta bash uninstall.sh desde el repositorio para revertir los cambios gestionados.
-linux-manifest.json identifica cada archivo cambiado y su copia anterior.
-zshrc.before existe si habia un .zshrc y fue modificado. Si era un enlace
-simbolico, el instalador conserva el enlace y respalda su destino.
-Los archivos *.before se crean solo cuando se modifica un archivo existente.
-Para dejar de cargar esta configuracion, elimina exclusivamente el bloque
-entre # >>> fedora-dev-terminal >>> y # <<< fedora-dev-terminal <<< de $ft_zshrc.
-Para volver a la shell anterior, ejecuta como usuario normal:
-  sudo usermod --shell $ft_old_shell_arg -- $ft_user_arg
-El perfil Axiz Dev sigue abriendo Zsh; para retirarlo usa la ruta fragment_path
-de windows-bridge-result.json. No elimines otros perfiles ni toda la carpeta.
-La fuente Windows, si se instalo, se administra en Configuracion > Fuentes.
+linux-manifest.json identifica cada archivo cambiado y su copia anterior (*.before).
+Si .zshrc era un enlace simbolico, se conservo el enlace y se respaldo su destino.
+Para dejar de cargar AXiZ basta con eliminar el bloque entre
+# >>> axiz-dev-terminal >>> y # <<< axiz-dev-terminal <<< de $AX_ZSHRC.
+Para volver a la shell anterior:
+  sudo usermod --shell $old_shell_arg -- $user_arg
 
 VERSIONES
-$(starship --version)
+$(starship --version 2>/dev/null | head -n1)
 $(zsh --version)
 $(fzf --version)
-END_REPORT
+END_ROLLBACK
+  } >"$AX_BACKUP/LEEME.txt"
 
-info 'Instalacion terminada. Resumen:'
-printf '  Fedora: Zsh + plugins + Starship + eza + bat + fzf + zoxide + rg + fd + fastfetch + tmux + btop\n'
-printf '  Shell: %s\n' "$FT_SHELL_STATUS"
-printf '  Windows Terminal: %s\n' "$FT_WINDOWS_STATUS"
-printf '  Fuente: %s\n' "$FT_FONT_STATUS"
-printf '  Configuracion: %s\n' "$FT_CONFIG"
-printf '  Respaldos e instrucciones: %s\n' "$FT_BACKUP"
-printf '\nAbre el perfil "Axiz Dev (%s)" en Windows Terminal.\n' "$ft_distro"
-printf 'Para probar Zsh en esta pestana, ejecuta: zsh\n'
-if [[ "$FT_WARNINGS" -gt 0 ]]; then
-  printf '\nHay %s aviso(s). Consulta los mensajes anteriores y %s/LEEME.txt.\n' "$FT_WARNINGS" "$FT_BACKUP"
-fi
+  info 'Instalacion terminada. Resumen:'
+  printf '  Shell: %s\n' "$AX_SHELL_STATUS"
+  printf '  Fuente: %s\n' "$AX_FONT_STATUS"
+  if is_wsl; then
+    printf '  Windows Terminal: %s\n' "$AX_WINDOWS_STATUS"
+  fi
+  printf '  Configuracion: %s\n' "$AX_CONFIG"
+  printf '  Respaldos e instrucciones: %s\n' "$AX_BACKUP"
+  if [[ -d ${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal ]]; then
+    printf '\nInstalacion anterior detectada en %s: sus preferencias se copiaron.\n' \
+      "${XDG_CONFIG_HOME:-$HOME/.config}/fedora-dev-terminal"
+    printf 'Cuando verifiques la nueva instalacion puedes borrar esa carpeta.\n'
+  fi
+  if is_wsl; then
+    printf '\nAbre el perfil "Axiz Dev (%s)" en Windows Terminal, o ejecuta: zsh\n' "${AX_DISTRO:-Fedora}"
+  else
+    printf '\nAbre una terminal nueva o ejecuta: zsh\n'
+  fi
+  if [[ $AX_WARNINGS -gt 0 ]]; then
+    printf '\nHay %s aviso(s). Consulta los mensajes anteriores y %s/LEEME.txt.\n' "$AX_WARNINGS" "$AX_BACKUP"
+  fi
 }

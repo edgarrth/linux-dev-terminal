@@ -1,4 +1,4 @@
-# Axiz: Catppuccin Mocha / compact two-line developer prompt.
+# AXiZ: Catppuccin Mocha, prompt compacto de dos líneas para desarrollo.
 "$schema" = 'https://starship.rs/config-schema.json'
 add_newline = true
 command_timeout = 800

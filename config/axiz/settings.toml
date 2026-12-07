@@ -1,10 +1,12 @@
-# Copy only the values you wish to change to axiz/user.toml. Reinstall preserves user.toml.
+# Valores por defecto. Para cambiarlos, copia solo las claves necesarias a axiz/user.toml;
+# la reinstalación conserva user.toml.
 banner = true
 system_info = true
 shortcuts = true
 hotkeys = true
 atuin = true
 direnv = false
+# Heurística de nombres de producción: alerta del prompt y de los inspectores.
 production_pattern = '(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
-# The banner is drawn from the supplied AXiZ logo; the i occupies these columns (0-based).
+# Columnas (base 0) de la "i" roja del banner derivado del logo AXiZ.
 red_columns = [26, 33]

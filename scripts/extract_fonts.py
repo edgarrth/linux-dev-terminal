@@ -1,12 +1,22 @@
-import hashlib, os, shutil, sys, tarfile, tempfile
+import os
+import shutil
+import sys
+import tarfile
+import tempfile
 from pathlib import Path
+
 archive_path, destination, backup = map(Path, sys.argv[1:])
-names = ['JetBrainsMonoNerdFontMono-' + style + '.ttf'
-         for style in ('Regular', 'Bold', 'Italic', 'BoldItalic')]
+names = [
+    'JetBrainsMonoNerdFontMono-' + style + '.ttf'
+    for style in ('Regular', 'Bold', 'Italic', 'BoldItalic')
+]
 with tarfile.open(archive_path, 'r:xz') as archive:
     # Solo bytes de los cuatro archivos esperados: sin extractall ni symlinks.
-    candidates = {Path(m.name).name: m for m in archive.getmembers()
-                  if m.isfile() and Path(m.name).name in names}
+    candidates = {
+        Path(m.name).name: m
+        for m in archive.getmembers()
+        if m.isfile() and Path(m.name).name in names
+    }
     if set(candidates) != set(names):
         raise RuntimeError('El paquete descargado no contiene las cuatro fuentes esperadas.')
     payloads = {}

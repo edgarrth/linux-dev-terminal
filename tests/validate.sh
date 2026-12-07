@@ -18,7 +18,10 @@ python3 bin/axiz help >/dev/null
 python3 bin/axiz banner >/dev/null
 bash install.sh --help >/dev/null
 bash uninstall.sh --help >/dev/null
-if bash install.sh --not-valid >/dev/null 2>&1; then echo 'Error: opcion desconocida aceptada' >&2; exit 1; fi
+if bash install.sh --not-valid >/dev/null 2>&1; then
+  echo 'Error: opcion desconocida aceptada' >&2
+  exit 1
+fi
 python3 tools/build-release.py
 artifact="dist/axiz-dev-terminal-v$(<VERSION).sh"
 bash -n "$artifact"

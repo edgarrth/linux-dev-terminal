@@ -1,0 +1,18 @@
+# Solo configuración de calidad de código: AXiZ no se distribuye como paquete Python.
+# Uso: uvx ruff format && uvx ruff check
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-include = ["bin/axiz"]
+
+[tool.ruff.format]
+quote-style = "preserve"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP"]
+# E501: las cadenas largas (mensajes, comandos) se mantienen legibles en una línea.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Los tests importan los módulos del proyecto después de ajustar sys.path.
+"tests/*" = ["E402"]

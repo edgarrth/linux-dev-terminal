@@ -1,60 +1,54 @@
 # shellcheck shell=bash
+# Starship: se conserva una versión igual o posterior; si no, release verificada en ~/.local/bin.
 install_starship() {
-info 'Preparando Starship...'
-export PATH="$HOME/.local/bin:$PATH"
-ft_keep_starship=0
-if command -v starship >/dev/null && ft_starship_version=$(starship --version 2>/dev/null); then
-  if /usr/bin/python3 - "$ft_starship_version" "$FT_STARSHIP_VERSION" <<'PY_STARSHIP_VERSION'
-import re, sys
-match = re.search(r'\bstarship\s+(\d+)\.(\d+)\.(\d+)', sys.argv[1])
-sys.exit(0 if match and tuple(map(int, match.groups())) >= tuple(map(int, sys.argv[2].lstrip('v').split('.'))) else 1)
-PY_STARSHIP_VERSION
-  then
-    ft_keep_starship=1
-    printf 'Se conserva Starship existente: %s\n' "$ft_starship_version"
+  info 'Preparando Starship...'
+  export PATH="$HOME/.local/bin:$PATH"
+  local want=${AX_STARSHIP_VERSION#v} have=''
+  if command -v starship >/dev/null; then
+    have=$(starship --version 2>/dev/null | awk 'NR == 1 { print $2 }')
   fi
-fi
-if [[ "$ft_keep_starship" -eq 0 ]]; then
-  local asset expected architecture
-  architecture=$(uname -m)
-  case "$architecture" in
-    x86_64) expected="$FT_STARSHIP_X86_SHA" ;;
-    aarch64) expected="$FT_STARSHIP_ARM_SHA" ;;
-    *) die "Arquitectura no soportada: $architecture" ;;
+  if [[ -n $have && $(printf '%s\n%s\n' "$want" "$have" | sort -V | head -n1) == "$want" ]]; then
+    printf 'Se conserva Starship existente: %s\n' "$have"
+    return 0
+  fi
+  local arch expected asset target=$HOME/.local/bin/starship temporary
+  arch=$(uname -m)
+  case "$arch" in
+    x86_64) expected=$AX_STARSHIP_X86_SHA ;;
+    aarch64) expected=$AX_STARSHIP_ARM_SHA ;;
+    *) die "Arquitectura no soportada: $arch" ;;
   esac
-  asset="starship-${architecture}-unknown-linux-musl.tar.gz"
-  fetch "https://github.com/starship/starship/releases/download/$FT_STARSHIP_VERSION/$asset" "$FT_TEMP/$asset"
-  verify_sha256 "$expected" "$FT_TEMP/$asset" || die 'SHA-256 de Starship no coincide.'
-  mkdir -p "$FT_TEMP/starship-bin"
-  tar -xzf "$FT_TEMP/$asset" -C "$FT_TEMP/starship-bin" -- starship
-  "$FT_TEMP/starship-bin/starship" --version
-  [[ ! -d "$HOME/.local/bin/starship" ]] || die "El destino Starship es un directorio."
-  if [[ -e "$HOME/.local/bin/starship" || -L "$HOME/.local/bin/starship" ]]; then
-    cp -a -- "$HOME/.local/bin/starship" "$FT_BACKUP/starship.before"
-  fi
-  ft_binary_temp=$(mktemp "$HOME/.local/bin/.starship.XXXXXX")
-  install -m 0755 "$FT_TEMP/starship-bin/starship" "$ft_binary_temp"
-  # Keep rollback information before replacing the binary (even if it was a symlink).
-  if [[ -e "$FT_BACKUP/starship.before" || -L "$FT_BACKUP/starship.before" ]]; then
-    printf 'existing\n' > "$FT_BACKUP/starship.action"
+  asset="starship-${arch}-unknown-linux-musl.tar.gz"
+  fetch "https://github.com/starship/starship/releases/download/$AX_STARSHIP_VERSION/$asset" "$AX_TEMP/$asset"
+  verify_sha256 "$expected" "$AX_TEMP/$asset" || die 'SHA-256 de Starship no coincide.'
+  mkdir -p "$AX_TEMP/starship-bin"
+  tar -xzf "$AX_TEMP/$asset" -C "$AX_TEMP/starship-bin" -- starship
+  "$AX_TEMP/starship-bin/starship" --version
+  [[ ! -d $target ]] || die 'El destino de Starship es un directorio.'
+  # Información de rollback antes de reemplazar el binario (aunque sea un enlace).
+  if [[ -e $target || -L $target ]]; then
+    cp -a -- "$target" "$AX_BACKUP/starship.before"
+    printf 'existing\n' >"$AX_BACKUP/starship.action"
   else
-    printf 'new\n' > "$FT_BACKUP/starship.action"
+    printf 'new\n' >"$AX_BACKUP/starship.action"
   fi
-  sha256sum -- "$ft_binary_temp" | cut -d' ' -f1 > "$FT_BACKUP/starship.installed.sha256"
-  mv -fT -- "$ft_binary_temp" "$HOME/.local/bin/starship"
+  temporary=$(mktemp "$HOME/.local/bin/.starship.XXXXXX")
+  install -m 0755 "$AX_TEMP/starship-bin/starship" "$temporary"
+  sha256sum -- "$temporary" | cut -d' ' -f1 >"$AX_BACKUP/starship.installed.sha256"
+  mv -fT -- "$temporary" "$target"
   hash -r
-fi
-command -v starship >/dev/null || die 'No se pudo instalar Starship.'
+  command -v starship >/dev/null || die 'No se pudo instalar Starship.'
 }
 
+# Genera un prompt de prueba con el tema por defecto antes de modificar la configuración.
 validate_prompt() {
-info 'Validando el prompt con Starship antes de cambiar la configuracion...'
-if ! (cd "$FT_TEMP" && STARSHIP_CONFIG="$FT_ROOT/config/starship.toml" \
-  STARSHIP_CACHE="$FT_TEMP/starship-cache" starship prompt --status 0 \
-  > "$FT_TEMP/prompt-preview.txt" 2> "$FT_BACKUP/starship-validation.log"); then
-  die "Starship no pudo generar el prompt. Revisa $FT_BACKUP/starship-validation.log"
-fi
-if rg -qi 'error parsing|unknown key|error in module|failed to parse|invalid format' "$FT_BACKUP/starship-validation.log"; then
-  die "Starship encontro un error de configuracion. Revisa $FT_BACKUP/starship-validation.log"
-fi
+  info 'Validando el prompt con Starship antes de cambiar la configuracion...'
+  local log=$AX_BACKUP/starship-validation.log
+  if ! (cd "$AX_TEMP" && STARSHIP_CONFIG="$AX_ROOT/themes/axiz-dark/starship.toml" \
+    STARSHIP_CACHE="$AX_TEMP/starship-cache" starship prompt --status 0 >/dev/null 2>"$log"); then
+    die "Starship no pudo generar el prompt. Revisa $log"
+  fi
+  if grep -Eqi 'error parsing|unknown key|error in module|failed to parse|invalid format' "$log"; then
+    die "Starship encontro un error de configuracion. Revisa $log"
+  fi
 }

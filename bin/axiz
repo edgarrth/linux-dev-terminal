@@ -1,182 +1,117 @@
 #!/usr/bin/env python3
-"""Axiz engineering workspace. No cloud calls during startup; no eval of user input."""
+"""AXiZ Engineering Workspace: punto de entrada de la CLI.
+
+Sin llamadas cloud al iniciar y sin evaluar entrada del usuario como código. La lógica vive en
+lib/: common (rutas y preferencias), home (Home), workspace (tmux) y un módulo por inspector.
+"""
+
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-import hashlib
-import json
+import importlib
 import os
 from pathlib import Path
-import re
-import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 HERE = Path(__file__).resolve()
-ROOT = HERE.parents[1] / 'config' if HERE.parent.name == 'bin' else HERE.parents[1]
-RESOURCE_ROOT = HERE.parents[1] if HERE.parent.name == 'bin' else ROOT
-USER_CONFIG = ROOT / 'axiz/user.toml'
-sys.path.insert(0, str(ROOT / 'axiz'))
-from lib import ai, cloud, database, integrations, kube, local, developer
-from lib.common import choose, attempt, launch, ask, show
+# Instalado: <config>/axiz/cli.py junto a lib/. En el checkout: bin/axiz y config/axiz/lib/.
+sys.path.insert(
+    0, str(HERE.parent if (HERE.parent / 'lib').is_dir() else HERE.parents[1] / 'config/axiz')
+)
+from lib import developer  # noqa: E402
+from lib.common import CONFIG, RESOURCES, THEMES, attempt, ask, choose, launch, settings, theme_name  # noqa: E402
+from lib.workspace import MODES, tmux_base, toggle_agent, workspace  # noqa: E402
 
-MODES = {'dev': ('Developer', 'Code · Git · Build · Tests'),
-         'docker': ('Containers', 'Docker · Images · Volumes · Networks'),
-         'kube': ('Kubernetes', 'Deployments · Dependencies'),
-         'cloud': ('Cloud', 'AWS · Infrastructure · IaC'),
-         'db': ('Databases', 'PostgreSQL · MySQL · MongoDB · Redis'),
-         'api': ('Integrations', 'REST · GraphQL · gRPC · Kafka'),
-         'ia': ('AI Engineering', 'vLLM · Ollama · Hugging Face'),
-         'system': ('System', 'CPU · Memory · Network · Logs')}
-INSPECTORS = {'docker-explorer': local.docker, 'kube-explorer': kube.explorer,
-              'aws-explorer': cloud.explorer, 'database-explorer': database.explorer,
-              'api-explorer': integrations.explorer, 'model-explorer': ai.explorer,
-              'system-explorer': local.system, 'ai-compare': ai.compare, 'ai-serving': ai.serving, 'ai-agents': lambda: ai.jobs('agents'), 'ai-evals': lambda: ai.jobs('evals'), 'ai-training': lambda: ai.jobs('training'),
-              'ai-gpu': ai.gpu, 'ai-artifacts': ai.artifacts, 'kafka': integrations.kafka,
-              'grpc': integrations.grpc, 'hf': ai.hf}
-
-THEMES = ('axiz-dark', 'catppuccin-mocha', 'tokyo-night')
-TOOLS = {'git': 'lazygit', 'monitor': 'btop', 'files': 'yazi', 'editor': 'nvim',
-         'k9s': 'k9s', 'lazydocker': 'lazydocker'}
+# Paneles de inspección: nombre -> (módulo de lib/, función, argumentos). Se importan al usarse.
+INSPECTORS = {
+    'docker-explorer': ('local', 'docker'),
+    'system-explorer': ('local', 'system'),
+    'kube-explorer': ('kube', 'explorer'),
+    'aws-explorer': ('cloud', 'explorer'),
+    'database-explorer': ('database', 'explorer'),
+    'api-explorer': ('integrations', 'explorer'),
+    'kafka': ('integrations', 'kafka'),
+    'grpc': ('integrations', 'grpc'),
+    'model-explorer': ('ai', 'explorer'),
+    'ai-compare': ('ai', 'compare'),
+    'ai-serving': ('ai', 'serving'),
+    'ai-agents': ('ai', 'jobs', 'agents'),
+    'ai-evals': ('ai', 'jobs', 'evals'),
+    'ai-training': ('ai', 'jobs', 'training'),
+    'ai-gpu': ('ai', 'gpu'),
+    'ai-artifacts': ('ai', 'artifacts'),
+    'hf': ('ai', 'hf'),
+}
+TOOLS = {
+    'git': 'lazygit',
+    'monitor': 'btop',
+    'files': 'yazi',
+    'editor': 'nvim',
+    'k9s': 'k9s',
+    'lazydocker': 'lazydocker',
+}
+HINTS = {
+    'logs': 'Logs: usa tail -f, journalctl o lnav sobre un archivo autorizado.',
+    'cloud-shell': 'AWS CLI: selecciona tu perfil y región antes de ejecutar comandos.',
+    'terraform': 'IaC: terraform validate / terraform plan; no se ejecuta apply automáticamente.',
+    'api-tests': 'API testing: hurl --test suite.hurl / k6 run script.js (solo destinos autorizados).',
+}
+SHELL_PANES = (
+    'banner',
+    'shell',
+    'posting',
+    'agent-deck',
+    'tests',
+    'runtime',
+    'environment',
+    *HINTS,
+)
+# Herramientas que el instalador gestiona (DNF, releases verificadas o --with-clients).
 CORE = ('zsh', 'starship', 'eza', 'bat', 'fzf', 'zoxide', 'rg', 'fd', 'fastfetch', 'tmux', 'btop')
-EXTRAS = ('lazygit', 'atuin', 'nvim', 'yazi', 'delta', 'direnv', 'jq', 'yq', 'gh', 'glow', 'hyperfine', 'tldr', 'gum', 'k9s', 'lazydocker', 'aws', 'kubectl', 'helm', 'stern', 'docker', 'terraform', 'tofu', 'taws', 'psql', 'mysql', 'mongosh', 'redis-cli', 'harlequin', 'vi-mongo', 'posting', 'http', 'grpcurl', 'kcat', 'websocat', 'hurl', 'k6', 'hf', 'uv', 'nvtop', 'nvidia-smi', 'ncdu', 'lnav', 'promptfoo', 'mlflow', 'tensorboard', 'codex', 'claude', 'agy', 'agent-deck', 'conda', 'mise', 'task', 'watchexec', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff', 'basedpyright', 'gitleaks', 'trivy')
-RESET = '\033[0m'
+MANAGED = (
+    'lazygit', 'atuin', 'nvim', 'tree-sitter', 'yazi', 'delta', 'direnv', 'jq', 'yq', 'gh', 'glow',
+    'hyperfine', 'tldr', 'gum', 'lazydocker', 'k9s', 'helm', 'aws', 'kubectl', 'ncdu', 'lnav', 'psql',
+    'mysql', 'redis-cli', 'kcat', 'grpcurl', 'http', 'nvtop', 'uv', 'task', 'shellcheck', 'shfmt',
+    'harlequin', 'posting', 'hf', 'pgcli', 'mycli',
+)  # fmt: skip
+# Clientes opcionales que AXiZ usa si existen, pero no instala (no están en DNF o son de terceros).
+EXTERNAL = (
+    'docker', 'terraform', 'tofu', 'taws', 'stern', 'mongosh', 'vi-mongo', 'websocat', 'hurl', 'k6',
+    'watchexec', 'tflint', 'promptfoo', 'mlflow', 'tensorboard', 'nvidia-smi', 'codex', 'claude', 'agy',
+    'agent-deck', 'conda', 'mise', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff',
+    'basedpyright', 'gitleaks', 'trivy',
+)  # fmt: skip
+FLAGS = ('atuin', 'direnv', 'hotkeys')
 
 
-def settings():
-    values = tomllib.loads((ROOT / 'axiz/settings.toml').read_text())
-    if USER_CONFIG.is_file():
-        try:
-            user = tomllib.loads(USER_CONFIG.read_text())
-            for key, value in user.items():
-                if key in values and type(value) is type(values[key]):
-                    values[key] = value
-        except (OSError, ValueError) as err:
-            print(f'Axiz: configuración personal inválida: {err}', file=sys.stderr)
-    return values
+def run_inspector(name):
+    module, function, *args = INSPECTORS[name]
+    return getattr(importlib.import_module(f'lib.{module}'), function)(*args)
 
 
-def color(hexcode, text):
-    if not sys.stdout.isatty() or os.getenv('NO_COLOR') is not None:
-        return text
-    r, g, b = bytes.fromhex(hexcode.lstrip('#'))
-    return f'\033[38;2;{r};{g};{b}m{text}{RESET}'
-
-
-def theme_name():
-    try:
-        name = (ROOT / 'axiz/theme').read_text().strip()
-        return name if name in THEMES else THEMES[0]
-    except OSError:
-        return THEMES[0]
-
-
-def write_theme(name):
-    # Selection is a user preference, intentionally outside the installer journal.
-    target = ROOT / 'axiz/theme'
-    fd, tmp = tempfile.mkstemp(prefix='.theme-', dir=target.parent)
-    try:
-        with os.fdopen(fd, 'w') as f:
-            f.write(name + '\n')
-        os.replace(tmp, target)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-
-
-def banner(compact=False):
-    width = shutil.get_terminal_size((100, 30)).columns
-    lines = (ROOT / 'axiz/banner.txt').read_text().splitlines()
-    if width < 48 or compact:
-        print(color('cdd6f4', 'AX') + color('e5484d', 'i') + color('cdd6f4', 'Z') + '  |  ENGINEERING WORKSPACE')
-        print('Innovation Services S.A.C.')
-        return
-    start, end = (26, 33)
-    try:
-        start, end = map(int, settings()['red_columns'])
-        if not 0 <= start < end <= 44:
-            start, end = 26, 33
-    except (TypeError, ValueError):
-        pass
-    indent = ' ' * max(0, (min(width, 200) - 44) // 2)
-    for line in lines:
-        line = line.ljust(44)
-        print(indent + color('cdd6f4', line[:start]) + color('e5484d', line[start:end]) + color('cdd6f4', line[end:]))
-    print(indent + 'INNOVATION SERVICES S.A.C.'.center(44))
-    print(color('cba6f7', 'AXIZ ENGINEERING WORKSPACE'.center(min(width, 200))))
-    tagline = 'Architecture · Cloud · AI · Platforms'
-    print(tagline.center(min(width, 200)))
-
-
-def capture(command, timeout=1.5):
-    if not shutil.which(command[0]):
-        return ''
-    try:
-        p = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           text=True, timeout=timeout, check=False)
-        if p.returncode == 0:
-            return re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', p.stdout.strip())[:160]
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    return ''
-
-
-def info(full=False):
-    print(color('89b4fa', ' ── SYSTEM / FEDORA WSL ──'), flush=True)
-    if shutil.which('fastfetch'):
-        cmd = ['fastfetch', '--config', str(ROOT / 'fastfetch/config.json')]
-        if shutil.get_terminal_size((100, 30)).columns < 85:
-            cmd += ['--logo', 'none']
-        try:
-            subprocess.run(cmd, timeout=5, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            print('Fastfetch no disponible en este momento.')
-    else:
-        print('Fastfetch no instalado. Ejecuta axiz doctor.')
-    print(color('89b4fa', ' ── DEV TOOLCHAIN ──'))
-    commands = [('Python', ['python3','--version']), ('Git',['git','--version']), ('Node.js',['node','--version']), ('Java',['java','--version']), ('AWS CLI',['aws','--version']), ('Docker CLI',['docker','--version']), ('kubectl',['kubectl','version','--client','--output=yaml'])]
-    if full: commands += [('Go',['go','version']),('Rust',['rustc','--version']),('Starship',['starship','--version']),('Neovim',['nvim','--version'])]
-    # Only local version checks, no auth/login or Docker daemon call.
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        results = list(pool.map(lambda row: capture(row[1], timeout=1.0), commands))
-    for (label,_), result in zip(commands,results):
-        if result: print(f'  {label:<10} {result}')
-    present = [tool for tool in ('nvim','terraform','tofu','helm','hf','ollama','harlequin','posting','uv') if shutil.which(tool)]
-    if present: print('  ' + ' · '.join(present))
-
-
-def context_alert():
-    # Local profile/context names only; no AWS API or Kubernetes cluster requests.
-    profile = os.getenv('AWS_PROFILE') or os.getenv('AWS_DEFAULT_PROFILE') or ''
-    kube_files = os.getenv('KUBECONFIG') or str(Path.home() / '.kube/config')
-    kube = capture(['kubectl', 'config', 'current-context'], timeout=0.4) if any(Path(x).is_file() for x in kube_files.split(os.pathsep)) else ''
-    try:
-        pattern = re.compile(settings()['production_pattern'])
-    except re.error:
-        return ''
-    matches = [name for name, value in [('AWS', profile), ('K8s', kube)] if pattern.search(value)]
-    return 'PROD ' + '/'.join(matches) if matches else ''
+def state_dir():
+    return Path(os.getenv('XDG_STATE_HOME') or Path.home() / '.local/state') / 'axiz-dev-terminal'
 
 
 def tool_command(name):
-    theme = RESOURCE_ROOT / 'themes' / theme_name()
+    """Comando y entorno de una TUI con la configuración del tema, sin tocar la del usuario."""
+    theme = RESOURCES / 'themes' / theme_name()
     if name == 'git':
-        # Use Axiz-specific configuration for this invocation only.
         return ['lazygit', '--use-config-file', str(theme / 'lazygit.yml')], None
     if name == 'monitor':
-        # XDG_CONFIG_HOME scoped to child btop; no change to personal btop.
-        # btop may update its runtime config, so copy the managed seed to state once.
-        runtime = Path(os.getenv('XDG_STATE_HOME') or str(Path.home() / '.local/state')) / 'fedora-dev-terminal' / 'btop' / theme_name()
+        # btop reescribe su configuración: se copia la semilla del tema una vez a estado propio.
+        runtime = state_dir() / 'btop' / theme_name()
         folder = runtime / 'btop'
         (folder / 'themes').mkdir(parents=True, exist_ok=True)
-        for src, dest in [(theme / 'btop.conf', folder / 'btop.conf'), (theme / 'btop.theme', folder / 'themes/axiz.theme')]:
+        for src, dest in (
+            (theme / 'btop.conf', folder / 'btop.conf'),
+            (theme / 'btop.theme', folder / 'themes/axiz.theme'),
+        ):
             if not dest.exists():
                 shutil.copyfile(src, dest)
         return ['btop'], {**os.environ, 'XDG_CONFIG_HOME': str(runtime)}
     if name == 'files':
-        # No global Yazi settings changed; keep a per-Axiz config directory.
         return ['yazi'], {**os.environ, 'YAZI_CONFIG_HOME': str(theme / 'yazi')}
     return [TOOLS[name]], None
 
@@ -200,316 +135,284 @@ def open_shell(prefix=''):
 
 
 def pane(name, prefix='', project=None):
+    """Proceso de un panel tmux. Salvo agentes y banner, termina abriendo una shell del proyecto."""
     project = Path(project or Path.cwd())
-    if name in developer.AGENTS or name in ('resume-codex', 'resume-claude', 'resume-agy'):
-        # Exiting the client ends this pane rather than leaving a false active agent.
+    if name in developer.AGENTS or name.removeprefix('resume-') in developer.AGENTS:
+        # Al salir del cliente se cierra el panel, para no dejar un agente aparentemente activo.
         return developer.agent(name.removeprefix('resume-'), prefix, name.startswith('resume-'))
+    if name == 'banner':
+        from lib.home import banner
+
+        banner()
+        try:
+            input('Enter para cerrar el banner')
+        except (EOFError, KeyboardInterrupt):
+            pass
+        return 0
     if name == 'editor':
         attempt(developer.editor, project, prefix, theme_name())
-        open_shell(prefix)
-    if name == 'agent-deck':
-        print('Agent Deck (servidor tmux separado). Enter para abrir, W para worktrees.')
-        option = ask('Opción: Enter / W / Q').lower()
-        if option == 'w': attempt(developer.worktrees)
-        elif option != 'q':
-            if shutil.which('agent-deck'):
-                env = {k: v for k, v in os.environ.items() if k not in ('TMUX', 'TMUX_PANE')}
-                attempt(launch, ['agent-deck', '--tmux-socket', 'axiz-agent-deck'], env)
-            else: print('Agent Deck opcional no instalado. Consulta README.')
-        open_shell(prefix)
-    if name in ('tests', 'runtime'):
+    elif name == 'agent-deck':
+        agent_deck()
+    elif name in ('tests', 'runtime'):
         while True:
             attempt(developer.task_menu, name, project, prefix)
-            if ask('Enter para abrir shell; R para tareas').lower() != 'r': break
-        open_shell(prefix)
-    if name == 'environment':
-        print('Proyecto:', project, '\nPerfiles:', ', '.join(developer.profiles(project)), '\nConda:', prefix or 'sin entorno seleccionado')
-        print('Usa conda env list, conda info, mise ls, task --list; consulta README para cambiar el entorno.')
-        open_shell(prefix)
-    if name == 'banner':
-        banner()
-        try: input('Enter para cerrar el banner')
-        except (EOFError, KeyboardInterrupt): pass
-        return
-    if name in TOOLS:
+            if ask('Enter para abrir shell; R para tareas').lower() != 'r':
+                break
+    elif name == 'environment':
+        print('Proyecto:', project)
+        print('Perfiles:', ', '.join(developer.profiles(project)))
+        print('Conda:', prefix or 'sin entorno seleccionado')
+        print(
+            'Usa conda env list, conda info, mise ls, task --list; consulta README para cambiar el entorno.'
+        )
+    elif name in TOOLS:
         launch_tool(name)
     elif name in INSPECTORS:
-        # Each inspector asks for explicit selection before connecting.
-        # Detached tmux windows do not connect simply by being created.
+        # Cada inspector pide una selección explícita antes de conectarse.
         try:
             while True:
-                attempt(INSPECTORS[name])
-                if ask('Enter para volver a la shell; R para reabrir el visor').lower()!='r': break
-        except KeyboardInterrupt: pass
+                attempt(run_inspector, name)
+                if ask('Enter para volver a la shell; R para reabrir el visor').lower() != 'r':
+                    break
+        except KeyboardInterrupt:
+            pass
     elif name == 'posting':
         attempt(launch, ['posting'])
-    elif name in ('logs', 'cloud-shell', 'terraform', 'api-tests'):
-        hints = {
-          'logs': 'Logs: usa tail -f, journalctl o lnav sobre un archivo autorizado.',
-          'cloud-shell': 'AWS CLI: selecciona tu perfil y región antes de ejecutar comandos.',
-          'terraform': 'IaC: terraform validate / terraform plan; no se ejecuta apply automáticamente.',
-          'api-tests': 'API testing: hurl --test suite.hurl / k6 run script.js (solo destinos autorizados).',
-        }
-        print(hints[name])
+    elif name in HINTS:
+        print(HINTS[name])
     open_shell(prefix)
 
 
-def home(startup=False):
-    cfg = settings()
-    if cfg['banner'] and not os.getenv('AXIZ_NO_BANNER'): banner()
-    if cfg['system_info'] and not os.getenv('AXIZ_NO_INFO') and shutil.get_terminal_size((100,30)).lines >= 28:
-        info()
-    if cfg.get('shortcuts',True):
-        print(color('89b4fa',' ── ENGINEERING WORKSPACES ──'))
-        width = shutil.get_terminal_size((100,30)).columns
-        rows = [f'Alt+{i}  {label:<15} axiz {key}' for i,(key,(label,_)) in enumerate(MODES.items(),1)]
-        if width >= 80:
-            for i in range(0,len(rows),2): print('  '+rows[i].ljust(38)+rows[i+1])
+def agent_deck():
+    print('Agent Deck (servidor tmux separado). Enter para abrir, W para worktrees.')
+    option = ask('Opción: Enter / W / Q').lower()
+    if option == 'w':
+        attempt(developer.worktrees)
+    elif option != 'q':
+        if shutil.which('agent-deck'):
+            env = {k: v for k, v in os.environ.items() if k not in ('TMUX', 'TMUX_PANE')}
+            attempt(launch, ['agent-deck', '--tmux-socket', 'axiz-agent-deck'], env)
         else:
-            for row in rows: print('  '+row)
-        print('  Alt+0  Home            Alt+M  Menu · axiz')
-        print()
+            print('Agent Deck opcional no instalado. Consulta README.')
+
+
+def write_theme(name):
+    # Preferencia del usuario: queda fuera del manifiesto del instalador.
+    target = CONFIG / 'theme'
+    fd, tmp = tempfile.mkstemp(prefix='.theme-', dir=target.parent)
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(name + '\n')
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def settings_menu():
-    while True:
-        choice = choose('Settings', [('Tema','theme'),('Diagnóstico','doctor'),('Sesiones tmux','sessions'),('Rutas de configuración','paths'),('Configurar IDE','ide'),('Actualizar desde checkout local','update'),('Ayuda','help')])
-        if not choice: return
-        if choice=='theme':
-            t=choose('Theme',[(x,x) for x in THEMES])
-            if t: main(['theme',t])
-        elif choice=='paths': print('Preferencias:',USER_CONFIG,'\nConexiones:',ROOT/'axiz/connections.toml','\nDeveloper:',ROOT/'axiz/developer.local.json')
-        elif choice=='ide': main(['ide','setup'])
-        elif choice=='update':
-            path=ask('Checkout local revisado')
-            if path: main(['update',path])
-        else: main([choice])
-
-
-def tmux_base():
-    socket = os.getenv('AXIZ_TMUX_SOCKET', 'axiz-dev-terminal-' + theme_name())
-    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', socket):
-        raise ValueError('Nombre de socket tmux inválido.')
-    return ['tmux', '-L', socket, '-f', str(RESOURCE_ROOT / 'themes' / theme_name() / 'tmux.conf')]
-
-
-def layout_data(mode):
-    # Both the source checkout and self-contained installation use this location.
-    return json.loads((RESOURCE_ROOT / 'layouts' / f'{mode}.json').read_text())
-
-
-def workspace(mode, directory, detached=False, live=False, conda=None):
-    if not shutil.which('tmux'):
-        raise RuntimeError('tmux no instalado. Ejecuta el instalador.')
-    if not detached and not (sys.stdin.isatty() and sys.stdout.isatty()):
-        raise RuntimeError('Se necesita una terminal interactiva o --detached.')
-    cwd = developer.select_project(directory, detached) if mode == 'dev' else Path(directory or '.').expanduser().resolve(strict=True)
-    if cwd is None: return
-    if not cwd.is_dir(): raise RuntimeError('La ruta debe ser un directorio.')
-    name = f'axiz-{mode}-{hashlib.sha256(os.fsencode(cwd)).hexdigest()[:10]}'
-    base = tmux_base()
-    if os.getenv('TMUX') and not detached:
-        socket_path = os.getenv('TMUX','').split(',')[0]
-        if Path(socket_path).name != base[2]:
-            raise RuntimeError('Desconéctate del tmux actual (Ctrl+B, D) antes de cambiar de servidor AXiZ.')
-    def tm(*args, capture_output=False):
-        p = subprocess.run(base + list(args), check=True, text=True, capture_output=capture_output)
-        return p.stdout.strip() if capture_output else ''
-    prefix = ''
-    def pc(which): return shlex.join([sys.executable, '-B', str(HERE), '_pane', which, '--project', str(cwd), '--conda', prefix])
-    exists = subprocess.run(base + ['has-session', '-t', '=' + name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-    if not exists:
-        if mode == 'dev': prefix = developer.select_conda(cwd, conda, detached)
-        layout = layout_data(mode)
-        size = shutil.get_terminal_size((120, 42))
-        large = size.columns >= 160 and size.lines >= 42
-        created = False
-        try:
-            first = tm('new-session', '-d', '-s', name, '-n', layout['name'], '-c', str(cwd), '-x', str(max(20, size.columns)), '-y', str(max(10, size.lines)), '-P', '-F', '#{pane_id}', pc(layout['primary']), capture_output=True)
-            created = True
-            if mode == 'dev':
-                # Store context in tmux, not project files or a global shell environment.
-                install_dev_keys(tm)
-                tm('set-option', '-t', '=' + name, '@axiz_mode', 'dev')
-                tm('set-option', '-t', '=' + name, '@axiz_project', str(cwd))
-                tm('set-option', '-t', '=' + name, '@axiz_conda', prefix)
-                tm('set-option', '-p', '-t', first, '@axiz_role', 'editor')
-                if large:
-                    shell_pane = tm('split-window', '-f', '-v', '-l', '25%', '-t', first, '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('shell'), capture_output=True)
-                    tm('set-option', '-p', '-t', shell_pane, '@axiz_role', 'terminal')
-                if developer.config().get('show_codex', True) and shutil.which(developer.config()['agents']['codex']['command'][0]):
-                    if large:
-                        agent_pane = tm('split-window', '-h', '-l', '40%', '-t', first, '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('codex'), capture_output=True)
-                    else:
-                        agent_pane = tm('new-window', '-d', '-t', name + ':', '-n', 'codex', '-c', str(cwd), '-P', '-F', '#{pane_id}', pc('codex'), capture_output=True)
-                    try:
-                        tm('set-option', '-p', '-t', agent_pane, '@axiz_role', 'codex')
-                    except subprocess.CalledProcessError:
-                        print('Codex salió antes de registrar el panel. Puedes reabrirlo con Ctrl+B F1.', file=sys.stderr)
-            for window_name, app in layout['windows']:
-                tm('new-window', '-d', '-t', name + ':', '-n', window_name, '-c', str(cwd), pc(app))
-            tm('select-pane', '-t', first)
-        except (OSError, subprocess.CalledProcessError):
-            if created: subprocess.run(base + ['kill-session', '-t', '=' + name], check=False)
-            raise
-    if exists and conda is not None:
-        print('Se conserva el entorno de la sesión existente; para cambiarlo cierra esa sesión tras guardar el trabajo.', file=sys.stderr)
-    if detached:
-        print(f'Sesión {name} lista. axiz {mode} {shlex.quote(str(cwd))} para entrar.')
-    elif os.getenv('TMUX'):
-        tm('switch-client', '-t', '=' + name)
-    else:
-        os.execvp(base[0], base + ['attach-session', '-t', '=' + name])
-
-
-DEV_KEYS = {'F1': 'codex', 'F2': 'claude', 'F3': 'agy', 'F4': 'agents', 'F5': 'terminal', 'F6': 'git'}
-
-
-def install_dev_keys(tm):
-    for key, role in DEV_KEYS.items():
-        command = shlex.join([sys.executable, '-B', str(HERE), '_toggle', role])
-        command += " '#{session_id}' '#{window_id}' '#{socket_path}'"
-        tm('bind-key', key, 'run-shell', command)
-
-
-def toggle_agent(role, session, window, socket, resume=False):
-    """Move a live pane, never restart it just to hide it."""
-    if not re.fullmatch(r'\$\d+', session) or not re.fullmatch(r'@\d+', window):
-        raise ValueError('Identificadores tmux inválidos.')
-    if not Path(socket).is_absolute() or Path(socket).name != tmux_base()[2]:
-        raise ValueError('Este atajo pertenece al servidor AXiZ del tema actual.')
-    base = ['tmux', '-S', socket]
-    def tm(*args):
-        return subprocess.run(base + list(args), check=True, text=True, capture_output=True).stdout.rstrip('\n')
-    if tm('show-options', '-qv', '-t', session, '@axiz_mode') != 'dev':
-        raise RuntimeError('Abre primero un espacio Developer (axiz dev).')
-    project = tm('show-options', '-qv', '-t', session, '@axiz_project')
-    prefix = tm('show-options', '-qv', '-t', session, '@axiz_conda')
-    def panes():
-        return [line.split('\t') for line in tm('list-panes', '-s', '-t', session, '-F', '#{pane_id}\t#{window_id}\t#{@axiz_role}\t#{pane_dead}\t#{window_name}').splitlines() if line]
-    rows = panes()
-    editor = next((r for r in rows if r[2] == 'editor' and r[3] == '0'), None)
-    if not editor:
-        raise RuntimeError('El editor de esta sesión se cerró. Abre un nuevo espacio Developer.')
-    if role in ('agents', 'git'):
-        target = next((r for r in rows if r[4] == role), None)
-        if not target:
-            raise RuntimeError('Ventana cerrada; usa Ctrl+B c y ejecuta la herramienta manualmente.')
-        tm('select-window', '-t', editor[1] if window == target[1] else target[1]); return 0
-    existing = next((r for r in rows if r[2] == role), None)
-    if existing and existing[3] == '1':
-        tm('kill-pane', '-t', existing[0]); existing = None
-    # F1-F3 toggle visibility; F5 does the same for the command terminal.
-    if existing and existing[1] == editor[1] and window == editor[1]:
-        tm('break-pane', '-d', '-s', existing[0], '-t', session + ':', '-n', role)
-        tm('select-pane', '-t', editor[0]); return 0
-    if existing and existing[1] != editor[1] and window == existing[1]:
-        tm('select-window', '-t', editor[1]); tm('select-pane', '-t', editor[0]); return 0
-    width, height = map(int, tm('display-message', '-p', '-t', editor[0], '#{window_width} #{window_height}').split())
-    wide = width >= 160 and height >= 42
-    # Only one coding agent in the editor window. Other agents keep running in
-    # their own windows, even when their processes are waiting for user input.
-    if role in developer.AGENTS:
-        for row in panes():
-            if row[2] in developer.AGENTS and row[2] != role and row[1] == editor[1]:
-                if row[3] == '1': tm('kill-pane', '-t', row[0])
-                else: tm('break-pane', '-d', '-s', row[0], '-t', session + ':', '-n', row[2])
-    if not existing:
-        if role in developer.AGENTS and not shutil.which(developer.config()['agents'][role]['command'][0]):
-            raise RuntimeError(f'{role} no instalado. Consulta README.')
-        pane_name = 'shell' if role == 'terminal' else ('resume-' + role if resume else role)
-        command = shlex.join([sys.executable, '-B', str(HERE), '_pane', pane_name, '--project', project, '--conda', prefix])
-        target_id = tm('new-window', '-d', '-t', session + ':', '-n', role, '-c', project, '-P', '-F', '#{pane_id}', command)
-        tm('set-option', '-p', '-t', target_id, '@axiz_role', role)
-        existing = next((r for r in panes() if r[0] == target_id), None)
-        if existing is None:
-            raise RuntimeError('El cliente se cerró durante el inicio.')
-    if wide and existing[1] != editor[1]:
-        split = ['-f', '-v', '-l', '25%'] if role == 'terminal' else ['-h', '-l', '40%']
-        tm('join-pane', '-d', *split, '-s', existing[0], '-t', editor[0])
-    tm('select-window', '-t', tm('display-message', '-p', '-t', existing[0], '#{window_id}'))
-    tm('select-pane', '-t', existing[0]); return 0
+    options = [
+        ('Tema', 'theme'),
+        ('Diagnóstico', 'doctor'),
+        ('Sesiones tmux', 'sessions'),
+        ('Rutas de configuración', 'paths'),
+        ('Configurar IDE', 'ide'),
+        ('Actualizar desde checkout local', 'update'),
+        ('Ayuda', 'help'),
+    ]
+    while choice := choose('Settings', options):
+        if choice == 'theme':
+            if theme := choose('Theme', [(x, x) for x in THEMES]):
+                main(['theme', theme])
+        elif choice == 'paths':
+            print('Preferencias:', CONFIG / 'user.toml')
+            print('Conexiones:', CONFIG / 'connections.toml')
+            print('Developer:', CONFIG / 'developer.local.json')
+        elif choice == 'ide':
+            main(['ide', 'setup'])
+        elif choice == 'update':
+            if path := ask('Checkout local revisado'):
+                main(['update', path])
+        else:
+            main([choice])
 
 
 def doctor():
     print('AXiZ · Diagnóstico local')
-    print('Configuración:', ROOT)
+    print('Configuración:', CONFIG.parent)
     print('Tema:', theme_name())
-    missing = []
-    for tool in CORE + EXTRAS:
-        path = shutil.which(tool)
-        print(f'  {"OK" if path else "--":2}  {tool:12} {path or "no disponible"}')
-        if not path and tool in CORE:
-            missing.append(tool)
-    print('Conda:', developer.conda_exe() or 'no disponible')
+    sections = (
+        ('Base (requeridas)', CORE),
+        ('Instaladas por AXiZ (opcionales)', MANAGED),
+        ('Externas: se usan si existen, AXiZ no las instala', EXTERNAL),
+    )
+    for title, tools in sections:
+        print(f'\n{title}')
+        for tool in tools:
+            path = shutil.which(tool)
+            print(f'  {"OK" if path else "--":2}  {tool:12} {path or "no disponible"}')
+    print('\nConda:', developer.conda_exe() or 'no disponible')
     print('IDE: axiz ide setup (Neovim >= 0.11.2).')
-    print('Atuin gestionado por Axiz: sin auto-sync ni update-check; las integraciones personales no se sustituyen.')
-    return 1 if missing else 0
+    return 1 if any(not shutil.which(tool) for tool in CORE) else 0
+
+
+def version():
+    path = RESOURCES / 'VERSION'
+    return path.read_text().strip() if path.is_file() else 'unknown'
+
+
+def parser():
+    p = argparse.ArgumentParser(prog='axiz', description='AXiZ Engineering Workspace · Fedora')
+    p.add_argument('--version', action='version', version='Axiz Dev Terminal ' + version())
+    sub = p.add_subparsers(dest='command')
+    for mode, (label, desc) in MODES.items():
+        s = sub.add_parser(mode, help=f'{label}: {desc}')
+        s.add_argument('directory', nargs='?', default=None if mode == 'dev' else '.')
+        if mode == 'dev':
+            s.add_argument(
+                '--conda', help='Nombre o ruta de un entorno Conda existente; none para no activar'
+            )
+        s.add_argument('--detached', action='store_true', help='Crear/reusar sesión sin adjuntarla')
+    sub.add_parser('home', help='Banner, sistema y accesos')
+    sub.add_parser('banner').add_argument('--compact', action='store_true')
+    sub.add_parser('info').add_argument('--full', action='store_true')
+    sub.add_parser('doctor', help='Herramientas disponibles')
+    sub.add_parser('settings', help='Menú de preferencias')
+    sub.add_parser('sessions', help='Sesiones tmux del tema activo')
+    sub.add_parser('help')
+    sub.add_parser('theme').add_argument('name', choices=THEMES, nargs='?')
+    s = sub.add_parser('ide', help='Abrir o preparar el IDE aislado')
+    s.add_argument('action', choices=['open', 'setup'], nargs='?', default='open')
+    s.add_argument('--conda')
+    s = sub.add_parser('agent', help='Mostrar/ocultar o recuperar un cliente de programación')
+    s.add_argument('name', choices=developer.AGENTS)
+    s.add_argument('--resume', action='store_true')
+    s = sub.add_parser('consult', help='Consulta explícita a un asesor')
+    s.add_argument('provider', choices=['claude', 'agy'])
+    s.add_argument('question')
+    s.add_argument(
+        '--allow-send', action='store_true', help='Confirma que el usuario ya autorizó el envío'
+    )
+    sub.add_parser('worktree', help='Listar y crear worktrees explícitamente')
+    sub.add_parser('delta').add_argument('git_args', nargs=argparse.REMAINDER)
+    s = sub.add_parser('update')
+    s.add_argument('checkout', type=Path)
+    s.add_argument('options', nargs=argparse.REMAINDER)
+    # Entradas internas para la integración con Zsh, Starship y tmux.
+    sub.add_parser('context-alert')
+    sub.add_parser('_flags')
+    s = sub.add_parser('_pane')
+    panes = [
+        *TOOLS,
+        *INSPECTORS,
+        *developer.AGENTS,
+        *('resume-' + x for x in developer.AGENTS),
+        *SHELL_PANES,
+    ]
+    s.add_argument('name', choices=panes)
+    s.add_argument('--project')
+    s.add_argument('--conda', default='')
+    s = sub.add_parser('_toggle')
+    s.add_argument('role', choices=[*developer.AGENTS, 'agents', 'terminal', 'git'])
+    for name in ('session', 'window', 'socket'):
+        s.add_argument(name)
+    return p
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='axiz', description='AXiZ Engineering Workspace · Fedora WSL')
-    version_file = RESOURCE_ROOT / 'VERSION' if HERE.parent.name == 'bin' else ROOT / 'axiz/VERSION'
-    p.add_argument('--version', action='version', version='Axiz Dev Terminal ' + (version_file.read_text().strip() if version_file.is_file() else 'unknown'))
-    sub = p.add_subparsers(dest='command')
-    for mode, (label, desc) in MODES.items():
-        parser = sub.add_parser(mode, help=f'{label}: {desc}')
-        parser.add_argument('directory', nargs='?', default=None if mode == 'dev' else '.')
-        if mode == 'dev': parser.add_argument('--conda', help='Nombre o ruta de un entorno Conda existente; none para no activar')
-        parser.add_argument('--detached', action='store_true', help='Crear/reusar sesión sin adjuntarla')
-    b = sub.add_parser('banner'); b.add_argument('--compact', action='store_true')
-    i = sub.add_parser('info'); i.add_argument('--full', action='store_true')
-    th = sub.add_parser('theme'); th.add_argument('name', choices=THEMES, nargs='?')
-    u = sub.add_parser('update'); u.add_argument('checkout', type=Path); u.add_argument('options', nargs=argparse.REMAINDER)
-    g = sub.add_parser('delta'); g.add_argument('git_args', nargs=argparse.REMAINDER)
-    internal = sub.add_parser('_pane'); internal.add_argument('name', choices=list(TOOLS)+list(INSPECTORS)+list(developer.AGENTS)+['resume-'+x for x in developer.AGENTS]+['banner','shell','logs','cloud-shell','terraform','posting','api-tests','agent-deck','tests','runtime','environment']); internal.add_argument('--project'); internal.add_argument('--conda',default='')
-    ide = sub.add_parser('ide', help='Abrir o preparar el IDE aislado'); ide.add_argument('action', choices=['open','setup'], nargs='?', default='open'); ide.add_argument('--conda')
-    consult = sub.add_parser('consult', help='Consulta explícita a un asesor'); consult.add_argument('provider', choices=['claude','agy']); consult.add_argument('question'); consult.add_argument('--allow-send', action='store_true', help='Confirma que el usuario ya autorizó el envío')
-    agent = sub.add_parser('agent', help='Mostrar/ocultar o recuperar un cliente de programación'); agent.add_argument('name', choices=list(developer.AGENTS)); agent.add_argument('--resume', action='store_true')
-    toggle = sub.add_parser('_toggle'); toggle.add_argument('role', choices=list(developer.AGENTS)+['agents','terminal','git']); toggle.add_argument('session'); toggle.add_argument('window'); toggle.add_argument('socket')
-    sub.add_parser('worktree', help='Listar y crear worktrees explícitamente')
-    for cmd in ('startup','home','doctor','settings','sessions','help','context-alert','setting'):
-        s = sub.add_parser(cmd)
-        if cmd == 'setting': s.add_argument('key',choices=['banner','system_info','atuin','direnv','shortcuts','hotkeys'])
-    args = p.parse_args(argv); cmd = args.command
+    p = parser()
+    args = p.parse_args(argv)
+    cmd = args.command
     if cmd is None:
-        selection=choose('AXiZ',[(f'{label:<16} {desc}',mode) for mode,(label,desc) in MODES.items()]+[('Home · bienvenida','home'),('Settings · preferencias y diagnóstico','settings')])
+        entries = [(f'{label:<16} {desc}', mode) for mode, (label, desc) in MODES.items()]
+        entries += [
+            ('Home · bienvenida', 'home'),
+            ('Settings · preferencias y diagnóstico', 'settings'),
+        ]
+        selection = choose('AXiZ', entries)
         return main([selection]) if selection else 0
-    if cmd=='help': p.print_help()
-    elif cmd=='banner': banner(args.compact)
-    elif cmd=='info': info(args.full)
-    elif cmd in ('startup','home'): home(cmd=='startup')
-    elif cmd in MODES: workspace(cmd,args.directory,args.detached,conda=getattr(args,'conda',None))
-    elif cmd=='_pane': return pane(args.name,args.conda,args.project)
-    elif cmd=='ide':
-        path=Path.cwd(); prefix=developer.select_conda(path,args.conda)
-        return developer.editor(path,prefix,theme_name(),args.action=='setup')
-    elif cmd=='consult': return developer.consult(args.provider,args.question,args.allow_send)
-    elif cmd=='worktree': return developer.worktrees()
-    elif cmd=='_toggle': return toggle_agent(args.role,args.session,args.window,args.socket)
-    elif cmd=='agent':
-        if not os.getenv('TMUX'): return developer.agent(args.name,developer.select_conda(Path.cwd()),args.resume)
-        socket=os.environ['TMUX'].split(',')[0]
-        current=subprocess.check_output(['tmux','-S',socket,'display-message','-p','-t',os.environ.get('TMUX_PANE',''), '#{session_id} #{window_id}'],text=True).split()
-        return toggle_agent(args.name,*current,socket,resume=args.resume)
-    elif cmd=='settings': settings_menu()
-    elif cmd=='doctor': return doctor()
-    elif cmd=='sessions': return subprocess.call(tmux_base()+['list-sessions'])
-    elif cmd=='theme':
+    if cmd in MODES:
+        return workspace(cmd, args.directory, args.detached, conda=getattr(args, 'conda', None))
+    if cmd in ('home', 'banner', 'info', 'context-alert'):
+        from lib import home
+
+        if cmd == 'home':
+            home.home()
+        elif cmd == 'banner':
+            home.banner(args.compact)
+        elif cmd == 'info':
+            home.info(args.full)
+        else:
+            print(home.context_alert(), end='')
+    elif cmd == 'help':
+        p.print_help()
+    elif cmd == '_flags':
+        # Una sola llamada al iniciar Zsh: imprime las integraciones habilitadas.
+        values = settings()
+        print(' '.join(flag for flag in FLAGS if values[flag]))
+    elif cmd == '_pane':
+        return pane(args.name, args.conda, args.project)
+    elif cmd == '_toggle':
+        return toggle_agent(args.role, args.session, args.window, args.socket)
+    elif cmd == 'ide':
+        path = Path.cwd()
+        return developer.editor(
+            path, developer.select_conda(path, args.conda), theme_name(), args.action == 'setup'
+        )
+    elif cmd == 'agent':
+        if not os.getenv('TMUX'):
+            return developer.agent(args.name, developer.select_conda(Path.cwd()), args.resume)
+        socket = os.environ['TMUX'].split(',')[0]
+        fmt = '#{session_id} #{window_id}'
+        current = subprocess.check_output(
+            [
+                'tmux',
+                '-S',
+                socket,
+                'display-message',
+                '-p',
+                '-t',
+                os.environ.get('TMUX_PANE', ''),
+                fmt,
+            ],
+            text=True,
+        ).split()
+        return toggle_agent(args.name, *current, socket, resume=args.resume)
+    elif cmd == 'consult':
+        return developer.consult(args.provider, args.question, args.allow_send)
+    elif cmd == 'worktree':
+        return developer.worktrees()
+    elif cmd == 'settings':
+        settings_menu()
+    elif cmd == 'doctor':
+        return doctor()
+    elif cmd == 'sessions':
+        return subprocess.call(tmux_base() + ['list-sessions'])
+    elif cmd == 'theme':
         if args.name:
             write_theme(args.name)
             print(f'Tema {args.name} seleccionado. Abre una nueva Zsh (exec zsh).')
-            print('Cada tema tiene su servidor tmux. El esquema Windows Terminal se selecciona en el perfil.')
-        else: print(theme_name()+' | disponibles: '+', '.join(THEMES))
-    elif cmd=='context-alert': print(context_alert(),end='')
-    elif cmd=='setting': return 0 if settings()[args.key] else 1
-    elif cmd=='delta':
-        if not shutil.which('delta'): raise RuntimeError('delta no instalado.')
-        os.execvp('git',['git','-c',f'include.path={ROOT / "delta/gitconfig"}',*(args.git_args or ['diff'])])
-    elif cmd=='update':
-        checkout=args.checkout.expanduser().resolve(strict=True)
-        if not (checkout/'VERSION').is_file() or not (checkout/'install.sh').is_file(): raise RuntimeError('Indica una copia local revisada de AXiZ.')
-        os.execvp('bash',['bash',str(checkout/'install.sh'),*args.options])
+            print(
+                'Cada tema tiene su servidor tmux. En WSL, el esquema de Windows Terminal se elige en el perfil.'
+            )
+        else:
+            print(theme_name() + ' | disponibles: ' + ', '.join(THEMES))
+    elif cmd == 'delta':
+        if not shutil.which('delta'):
+            raise RuntimeError('delta no instalado.')
+        os.execvp(
+            'git',
+            [
+                'git',
+                '-c',
+                f'include.path={CONFIG.parent / "delta/gitconfig"}',
+                *(args.git_args or ['diff']),
+            ],
+        )
+    elif cmd == 'update':
+        checkout = args.checkout.expanduser().resolve(strict=True)
+        if not (checkout / 'VERSION').is_file() or not (checkout / 'install.sh').is_file():
+            raise RuntimeError('Indica una copia local revisada de AXiZ.')
+        os.execvp('bash', ['bash', str(checkout / 'install.sh'), *args.options])
     return 0
 
 

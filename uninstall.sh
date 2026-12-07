@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck shell=bash
+# Revierte las instalaciones registradas por install.sh. Ejecutar SIN sudo.
 set -Eeuo pipefail
-FT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+AX_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   cat <<'HELP'
 Uso: bash uninstall.sh [--latest]
@@ -12,11 +12,14 @@ Ejecutar SIN sudo; se solicita sudo solo si se restaura la shell de inicio.
 HELP
   exit 0
 fi
-[[ $# -eq 0 || ( $# -eq 1 && $1 == --latest ) ]] || { echo 'Consulta --help.' >&2; exit 2; }
-[[ $EUID -ne 0 ]] || { echo 'Ejecuta sin sudo.' >&2; exit 1; }
-# shellcheck disable=SC1091
-source /etc/os-release
-[[ ${ID:-} == fedora ]] || { echo 'Solo Fedora.' >&2; exit 1; }
-ft_kernel=$(</proc/sys/kernel/osrelease)
-[[ ${ft_kernel,,} == *microsoft* ]] || { echo 'Solo Fedora WSL.' >&2; exit 1; }
-exec /usr/bin/python3 "$FT_ROOT/scripts/rollback.py" --state "${XDG_STATE_HOME:-$HOME/.local/state}/fedora-dev-terminal" "$@"
+[[ $# -eq 0 || ($# -eq 1 && $1 == --latest) ]] || {
+  echo 'Consulta --help.' >&2
+  exit 2
+}
+# shellcheck source=scripts/common.sh
+source "$AX_ROOT/scripts/common.sh"
+check_platform
+state_root=${XDG_STATE_HOME:-$HOME/.local/state}
+# fedora-dev-terminal: nombre del directorio de estado hasta la versión 1.3.0.
+exec /usr/bin/python3 "$AX_ROOT/scripts/rollback.py" \
+  --state "$state_root/axiz-dev-terminal" --state "$state_root/fedora-dev-terminal" "$@"

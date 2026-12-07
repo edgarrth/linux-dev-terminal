@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Add an isolated Windows Terminal fragment from Fedora WSL (stdlib only).
+"""Integración opcional con Windows desde WSL (solo biblioteca estándar).
 
-No settings.json parsing or rewriting is necessary: Microsoft documents the
-per-user Fragments mechanism for adding profiles and color schemes. A manual
-JSON copy and a receipt are always saved under --backup-dir.
+fragment: crea el perfil "Axiz Dev" de Windows Terminal mediante un fragmento JSON por usuario,
+          el mecanismo documentado por Microsoft; no lee ni reescribe settings.json.
+font:     instala la Nerd Font para el usuario de Windows con config/windows/install-font.ps1.
+
+Siempre deja en --backup-dir una copia manual del fragmento y un recibo para el rollback.
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -17,130 +20,249 @@ import tempfile
 import time
 import uuid
 
-
 CONFIG = Path(__file__).resolve().parents[1] / 'config/windows'
+# Identificadores estables de versiones anteriores: cambiarlos duplicaría el perfil en Windows Terminal.
+FRAGMENT_FOLDER = 'FedoraWslDev'
+GUID_NAMESPACE = uuid.UUID('f65ddb7e-706b-4499-8a50-40313caf510a')
+FONT_FAMILY = 'JetBrainsMono Nerd Font Mono'
+_NO_EXPECTATION = object()
 
 
 def load_json(name):
     return json.loads((CONFIG / name).read_text(encoding='utf-8'))
 
 
-
 def make_fragment(distro, username):
-    for label, value in (("distro", distro), ("user", username)):
+    for label, value in (('distro', distro), ('user', username)):
         if not value or any(ord(char) < 32 for char in value):
-            raise ValueError("Valor invalido para " + label)
-    # Explicit stable GUID: regenerating this file never duplicates a profile.
-    guid = "{" + str(uuid.uuid5(
-        uuid.UUID("f65ddb7e-706b-4499-8a50-40313caf510a"),
-        "FedoraWslDev/" + distro + "/" + username,
-    )) + "}"
+            raise ValueError('Valor invalido para ' + label)
+    # GUID determinista: regenerar el fragmento nunca duplica el perfil.
+    guid = '{' + str(uuid.uuid5(GUID_NAMESPACE, f'{FRAGMENT_FOLDER}/{distro}/{username}')) + '}'
+    command = [
+        'wsl.exe',
+        '--distribution',
+        distro,
+        '--user',
+        username,
+        '--cd',
+        '~',
+        '--exec',
+        '/usr/bin/zsh',
+        '-l',
+    ]
     profile = load_json('profile.template.json')
-    profile.update({
-        'guid': guid,
-        'name': 'Axiz Dev (' + distro + ')',
-        'commandline': subprocess.list2cmdline([
-            'wsl.exe', '--distribution', distro, '--user', username,
-            '--cd', '~', '--exec', '/usr/bin/zsh', '-l',
-        ]),
-    })
-    return {'profiles': [profile], 'schemes': [load_json(name) for name in ('catppuccin-mocha.json', 'axiz-dark.json', 'tokyo-night.json')]}
-
-
-
-_NO_EXPECTATION = object()
+    profile.update(
+        {
+            'guid': guid,
+            'name': f'Axiz Dev ({distro})',
+            'commandline': subprocess.list2cmdline(command),
+        }
+    )
+    schemes = [
+        load_json(name) for name in ('catppuccin-mocha.json', 'axiz-dark.json', 'tokyo-night.json')
+    ]
+    return {'profiles': [profile], 'schemes': schemes}
 
 
 def atomic_write(path, data, expected=_NO_EXPECTATION):
-    """Write via sibling temp file; never partially truncate an existing file."""
+    """Escribe mediante un temporal hermano; nunca deja un archivo a medio escribir."""
     path = Path(path)
     if path.is_symlink():
-        raise RuntimeError("Se omite un fragmento que es enlace simbolico: " + str(path))
+        raise RuntimeError('Se omite un fragmento que es enlace simbolico: ' + str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".fedora-dev-", dir=str(path.parent))
+    fd, temporary = tempfile.mkstemp(prefix='.axiz-', dir=str(path.parent))
     try:
-        with os.fdopen(fd, "wb") as stream:
+        with os.fdopen(fd, 'wb') as stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         if expected is not _NO_EXPECTATION:
             current = path.read_bytes() if path.exists() else None
             if current != expected:
-                raise RuntimeError("El fragmento cambio durante la instalacion; se conserva sin modificar.")
+                raise RuntimeError(
+                    'El fragmento cambio durante la instalacion; se conserva sin modificar.'
+                )
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
 
 
+def powershell_output(powershell, command):
+    script = '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); ' + command
+    result = subprocess.run(
+        [powershell, '-NoProfile', '-NonInteractive', '-Command', script],
+        capture_output=True,
+        check=True,
+        timeout=120,
+    )
+    return result.stdout.decode('utf-8').replace('\r', '').strip()
+
+
+def wslpath(option, path):
+    return subprocess.run(
+        ['wslpath', option, str(path)], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def discover_local_appdata(powershell):
+    path = Path(wslpath('-u', powershell_output(powershell, '[Console]::Write($env:LOCALAPPDATA)')))
+    if not path.is_dir():
+        raise RuntimeError('LOCALAPPDATA no es un directorio accesible desde WSL.')
+    return path
+
+
 def terminal_detected(local_appdata):
-    return any(path.exists() for path in (
-        local_appdata / "Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe",
-        local_appdata / "Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe",
-        local_appdata / "Microsoft/Windows Terminal/settings.json",
-    ))
+    return any(
+        path.exists()
+        for path in (
+            local_appdata / 'Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe',
+            local_appdata / 'Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe',
+            local_appdata / 'Microsoft/Windows Terminal/settings.json',
+        )
+    )
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--local-appdata", help="LOCALAPPDATA convertido con wslpath -u")
-    parser.add_argument("--distro", required=True)
-    parser.add_argument("--user", required=True)
-    parser.add_argument("--backup-dir", required=True)
-    parser.add_argument("--manual-only", action="store_true")
-    args = parser.parse_args()
-    backup_dir = Path(args.backup_dir).expanduser().resolve()
-    backup_dir.mkdir(parents=True, exist_ok=True)
+def install_fragment(args, backup_dir):
     fragment = make_fragment(args.distro, args.user)
-    data = (json.dumps(fragment, ensure_ascii=False, indent=4) + "\n").encode("utf-8")
-    manual_file = backup_dir / "windows-terminal-fragment.json"
+    data = (json.dumps(fragment, ensure_ascii=False, indent=4) + '\n').encode('utf-8')
+    manual_file = backup_dir / 'windows-terminal-fragment.json'
     atomic_write(manual_file, data)
+    profile = fragment['profiles'][0]
     receipt = {
-        "status": "manual", "manual_file": str(manual_file),
-        "profile_name": fragment["profiles"][0]["name"],
-        "profile_guid": fragment["profiles"][0]["guid"],
-        "fragment_path": None, "previous_backup": None,
-        "changed": False, "terminal_detected": False,
-        "sha256": hashlib.sha256(data).hexdigest(),
+        'status': 'manual',
+        'manual_file': str(manual_file),
+        'profile_name': profile['name'],
+        'profile_guid': profile['guid'],
+        'fragment_path': None,
+        'previous_backup': None,
+        'changed': False,
+        'terminal_detected': False,
+        'sha256': hashlib.sha256(data).hexdigest(),
     }
     exit_code = 0
     try:
-        if args.manual_only or not args.local_appdata:
-            receipt["message"] = "JSON preparado para aplicarlo manualmente en Windows."
+        if args.manual_only:
+            receipt['message'] = 'JSON preparado para aplicarlo manualmente en Windows.'
         else:
-            local_appdata = Path(args.local_appdata)
+            local_appdata = (
+                Path(args.local_appdata)
+                if args.local_appdata
+                else discover_local_appdata(args.powershell)
+            )
             if not local_appdata.is_absolute() or not local_appdata.is_dir():
-                raise RuntimeError("LOCALAPPDATA no es un directorio accesible desde WSL.")
-            receipt["terminal_detected"] = terminal_detected(local_appdata)
-            filename = fragment["profiles"][0]["guid"].strip("{}") + ".json"
-            target = local_appdata / "Microsoft/Windows Terminal/Fragments/FedoraWslDev" / filename
+                raise RuntimeError('LOCALAPPDATA no es un directorio accesible desde WSL.')
+            receipt['terminal_detected'] = terminal_detected(local_appdata)
+            target = (
+                local_appdata
+                / 'Microsoft/Windows Terminal/Fragments'
+                / FRAGMENT_FOLDER
+                / (profile['guid'].strip('{}') + '.json')
+            )
             if target.is_symlink():
-                raise RuntimeError("El fragmento destino es un enlace simbolico; se conserva.")
+                raise RuntimeError('El fragmento destino es un enlace simbolico; se conserva.')
             previous = target.read_bytes() if target.exists() else None
-            receipt["fragment_path"] = str(target)
+            receipt['fragment_path'] = str(target)
             if previous != data:
                 if previous is not None:
-                    previous_file = backup_dir / ("windows-terminal-fragment.previous-" + str(time.time_ns()) + ".json")
-                    with previous_file.open("xb") as stream:
+                    previous_file = (
+                        backup_dir / f'windows-terminal-fragment.previous-{time.time_ns()}.json'
+                    )
+                    with previous_file.open('xb') as stream:
                         stream.write(previous)
-                    receipt["previous_backup"] = str(previous_file)
-                    receipt["previous_sha256"] = hashlib.sha256(previous).hexdigest()
+                    receipt['previous_backup'] = str(previous_file)
+                    receipt['previous_sha256'] = hashlib.sha256(previous).hexdigest()
                 atomic_write(target, data, expected=previous)
-                receipt["changed"] = True
-            receipt["status"] = "installed"
-            receipt["message"] = "Perfil preparado. Abre Windows Terminal y selecciona " + receipt["profile_name"] + "."
-            if not receipt["terminal_detected"]:
-                receipt["message"] += " No se detecto una instalacion estandar; si aun no tienes Windows Terminal, instalalo desde Microsoft Store."
-    except (OSError, RuntimeError, ValueError) as error:
-        receipt["status"] = "manual"
-        receipt["message"] = str(error) + " Usa la copia JSON manual."
+                receipt['changed'] = True
+            receipt['status'] = 'installed'
+            receipt['message'] = (
+                f'Perfil preparado. Abre Windows Terminal y selecciona {profile["name"]}.'
+            )
+            if not receipt['terminal_detected']:
+                receipt['message'] += (
+                    ' No se detecto una instalacion estandar; si aun no tienes Windows Terminal, instalalo desde Microsoft Store.'
+                )
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        receipt['status'] = 'manual'
+        receipt['message'] = f'{error} Usa la copia JSON manual.'
         exit_code = 3
-    # Receipt supports exact manual rollback without touching other profiles.
-    atomic_write(backup_dir / "windows-bridge-result.json",
-                 (json.dumps(receipt, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    # El recibo permite un rollback exacto sin tocar otros perfiles.
+    atomic_write(
+        backup_dir / 'windows-bridge-result.json',
+        (json.dumps(receipt, ensure_ascii=False, indent=2) + '\n').encode('utf-8'),
+    )
     print(json.dumps(receipt, ensure_ascii=False))
     return exit_code
 
 
-if __name__ == "__main__":
+def install_font(args, backup_dir):
+    """Ejecuta install-font.ps1 y verifica su recibo (complete.json) antes de darlo por instalado."""
+    payload = {'font_dir': wslpath('-w', args.font_dir), 'backup_dir': wslpath('-w', backup_dir)}
+    # WSLENV exporta la variable a powershell.exe; se reemplaza una entrada previa con flags.
+    shared = [
+        p
+        for p in os.environ.get('WSLENV', '').split(':')
+        if p and p.split('/')[0] != 'AXIZ_WINDOWS_CONFIG'
+    ]
+    env = {
+        **os.environ,
+        'AXIZ_WINDOWS_CONFIG': base64.b64encode(json.dumps(payload).encode()).decode(),
+        'WSLENV': ':'.join(shared + ['AXIZ_WINDOWS_CONFIG']),
+    }
+    with (backup_dir / 'windows-font-install.log').open('wb') as log:
+        subprocess.run(
+            [args.powershell, '-NoProfile', '-NonInteractive', '-Command', '-'],
+            input=(CONFIG / 'install-font.ps1').read_bytes(),
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=True,
+            timeout=600,
+        )
+    receipt = json.loads(
+        (backup_dir / 'windows-fonts/complete.json').read_text(encoding='utf-8-sig')
+    )
+    files = receipt.get('files', [])
+    if not (
+        receipt.get('status') == 'installed'
+        and receipt.get('font_family') == FONT_FAMILY
+        and receipt.get('font_count') == len(files) == 4
+        and all(item.get('verified') is True for item in files)
+    ):
+        raise RuntimeError('El recibo de la fuente de Windows no confirma la instalacion.')
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    sub = parser.add_subparsers(dest='command', required=True)
+    fragment = sub.add_parser('fragment', help='Perfil de Windows Terminal')
+    fragment.add_argument('--distro', required=True)
+    fragment.add_argument('--user', required=True)
+    fragment.add_argument('--backup-dir', required=True, type=Path)
+    target = fragment.add_mutually_exclusive_group(required=True)
+    target.add_argument(
+        '--manual-only', action='store_true', help='Solo la copia manual en --backup-dir'
+    )
+    target.add_argument('--powershell', help='powershell.exe para localizar LOCALAPPDATA')
+    target.add_argument('--local-appdata', help='LOCALAPPDATA ya convertido con wslpath -u')
+    font = sub.add_parser('font', help='Nerd Font para el usuario de Windows')
+    font.add_argument('--powershell', required=True)
+    font.add_argument('--font-dir', required=True, type=Path)
+    font.add_argument('--backup-dir', required=True, type=Path)
+    args = parser.parse_args()
+    backup_dir = args.backup_dir.expanduser().resolve()
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    if args.command == 'fragment':
+        return install_fragment(args, backup_dir)
+    try:
+        return install_font(args, backup_dir)
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f'Fuente de Windows no instalada: {error}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
     sys.exit(main())

@@ -1,4 +1,5 @@
-"""Project selection, interpreter, and developer tools."""
+"""Developer: selección de proyecto, intérprete Conda, editor, agentes, tareas y worktrees."""
+
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,8 @@ def config():
         custom = json.loads(override.read_text())
         if not isinstance(custom, dict):
             raise ValueError('developer.local.json debe contener un objeto JSON.')
-        # Objects merge recursively; lists replace defaults. null removes a profile/project.
+
+        # Los objetos se combinan; las listas reemplazan los valores por defecto; null elimina la entrada.
         def merge(base, changes):
             for key, value in changes.items():
                 if value is None:
@@ -28,6 +30,7 @@ def config():
                     merge(base[key], value)
                 else:
                     base[key] = value
+
         merge(data, custom)
     return data
 
@@ -60,7 +63,13 @@ def projects(data):
         depth = max(0, min(int(data.get('scan_depth', 3)), 5))
         for parent, dirs, files in os.walk(root):
             p = Path(parent)
-            dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('node_modules', 'target', 'dist', 'build', 'venv', '__pycache__') and not (p / d).is_symlink()]
+            dirs[:] = [
+                d
+                for d in dirs
+                if not d.startswith('.')
+                and d not in ('node_modules', 'target', 'dist', 'build', 'venv', '__pycache__')
+                and not (p / d).is_symlink()
+            ]
             if '.git' in files or (p / '.git').is_dir():
                 found.add(p)
                 dirs[:] = []
@@ -68,7 +77,11 @@ def projects(data):
                 dirs[:] = []
             if len(found) >= 500:
                 break
-    found.update(Path(p).expanduser().resolve() for p in data.get('projects', {}) if Path(p).expanduser().is_dir())
+    found.update(
+        Path(p).expanduser().resolve()
+        for p in data.get('projects', {})
+        if Path(p).expanduser().is_dir()
+    )
     return sorted(found, key=str)
 
 
@@ -78,12 +91,16 @@ def select_project(directory=None, detached=False):
     cwd = Path.cwd()
     if cwd != Path.home() or detached or not sys.stdin.isatty():
         if shutil.which('git'):
-            result = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+            result = subprocess.run(
+                ['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True
+            )
             if result.returncode == 0:
                 return Path(result.stdout.strip()).resolve(strict=True)
         return cwd
     data = config()
-    entries = [(f'{p.name}  ·  {", ".join(profiles(p, data))}  ·  {p}', str(p)) for p in projects(data)]
+    entries = [
+        (f'{p.name}  ·  {", ".join(profiles(p, data))}  ·  {p}', str(p)) for p in projects(data)
+    ]
     value = choose('Projects', entries + [('Abrir otro directorio', '__directory__')])
     if value == '__directory__':
         value = ask('Directorio')
@@ -92,25 +109,45 @@ def select_project(directory=None, detached=False):
 
 def conda_exe():
     candidates = [os.getenv('CONDA_EXE'), shutil.which('conda')]
-    candidates += [str(Path.home() / name / 'bin/conda') for name in ('miniforge3', 'miniconda3', 'anaconda3', 'mambaforge')]
-    return next((str(Path(p).expanduser().resolve()) for p in candidates if p and Path(p).expanduser().is_file() and os.access(Path(p).expanduser(), os.X_OK)), None)
+    candidates += [
+        str(Path.home() / name / 'bin/conda')
+        for name in ('miniforge3', 'miniconda3', 'anaconda3', 'mambaforge')
+    ]
+    return next(
+        (
+            str(Path(p).expanduser().resolve())
+            for p in candidates
+            if p and Path(p).expanduser().is_file() and os.access(Path(p).expanduser(), os.X_OK)
+        ),
+        None,
+    )
 
 
 def environments():
     exe = conda_exe()
     if not exe:
         return []
-    result = subprocess.run([exe, 'env', 'list', '--json'], capture_output=True, text=True, timeout=20, check=True)
-    return [Path(p).resolve() for p in json.loads(result.stdout).get('envs', []) if Path(p).is_dir()]
+    result = subprocess.run(
+        [exe, 'env', 'list', '--json'], capture_output=True, text=True, timeout=20, check=True
+    )
+    return [
+        Path(p).resolve() for p in json.loads(result.stdout).get('envs', []) if Path(p).is_dir()
+    ]
 
 
 def resolve_conda(value):
     if not value or value == 'none':
         return ''
     target = Path(value).expanduser()
-    matches = [p for p in environments() if (p == target.resolve() if target.is_absolute() else p.name == value)]
+    matches = [
+        p
+        for p in environments()
+        if (p == target.resolve() if target.is_absolute() else p.name == value)
+    ]
     if len(matches) != 1:
-        raise ValueError(f'Entorno Conda no encontrado o ambiguo: {value}. Usa la ruta absoluta de conda env list.')
+        raise ValueError(
+            f'Entorno Conda no encontrado o ambiguo: {value}. Usa la ruta absoluta de conda env list.'
+        )
     return str(matches[0])
 
 
@@ -122,16 +159,37 @@ def select_conda(path, requested=None, detached=False):
     active = os.getenv('CONDA_PREFIX')
     if active and os.getenv('CONDA_DEFAULT_ENV') != 'base' and Path(active).is_dir():
         return resolve_conda(active)
-    if not detached and sys.stdin.isatty() and conda_exe() and any(x in profiles(path) for x in ('microservices', 'serverless', 'data-engineering', 'data-science', 'ai-agents')):
+    if (
+        not detached
+        and sys.stdin.isatty()
+        and conda_exe()
+        and any(
+            x in profiles(path)
+            for x in (
+                'microservices',
+                'serverless',
+                'data-engineering',
+                'data-science',
+                'ai-agents',
+            )
+        )
+    ):
         envs = environments()
         if envs:
-            value = choose('Entorno Python (no se crea ni instala ninguno)', [('Sin activar Conda', 'none')] + [(str(p), str(p)) for p in envs])
+            value = choose(
+                'Entorno Python (no se crea ni instala ninguno)',
+                [('Sin activar Conda', 'none')] + [(str(p), str(p)) for p in envs],
+            )
             return resolve_conda(value)
     return ''
 
 
 def wrapped(command, prefix=''):
-    if not isinstance(command, list) or not command or any(not isinstance(x, str) or '\x00' in x for x in command):
+    if (
+        not isinstance(command, list)
+        or not command
+        or any(not isinstance(x, str) or '\x00' in x for x in command)
+    ):
         raise ValueError('El comando debe ser una lista de argumentos.')
     if prefix:
         exe = conda_exe()
@@ -159,10 +217,14 @@ def editor_options(path):
 
 
 def editor_env(path, prefix, theme):
-    env = {**os.environ, 'NVIM_APPNAME': 'axiz-nvim', 'AXIZ_THEME': theme,
-           'AXIZ_EDITOR_OPTIONS': json.dumps(editor_options(path)),
-           'AXIZ_PROJECT_PYTHON': str(Path(prefix) / 'bin/python') if prefix else ''}
-    # Do not let an unrelated nested Neovim instance supply its RPC socket.
+    env = {
+        **os.environ,
+        'NVIM_APPNAME': 'axiz-nvim',
+        'AXIZ_THEME': theme,
+        'AXIZ_EDITOR_OPTIONS': json.dumps(editor_options(path)),
+        'AXIZ_PROJECT_PYTHON': str(Path(prefix) / 'bin/python') if prefix else '',
+    }
+    # Evita heredar el socket RPC de otro Neovim que contenga a esta shell.
     env.pop('NVIM', None)
     return env
 
@@ -174,18 +236,41 @@ def editor(path, prefix, theme, setup=False):
     env = editor_env(path, prefix, theme)
     init = CONFIG.parent / 'nvim/init.lua'
     if setup:
-        if not confirm('Instalar/actualizar plugins del IDE y herramientas de lenguaje desde sus fuentes oficiales'):
+        if not confirm(
+            'Instalar/actualizar plugins del IDE y herramientas de lenguaje desde sus fuentes oficiales'
+        ):
             return 0
-        result = subprocess.run([nvim, '--headless', '-u', 'NONE', '+lua print(vim.fn.stdpath("data"))', '+qa'], env=env, capture_output=True, text=True, check=True, timeout=15)
-        # Neovim prints messages on stderr in headless mode.
-        paths = [line.strip() for line in (result.stdout+'\n'+result.stderr).splitlines() if line.strip().startswith('/')]
+        result = subprocess.run(
+            [nvim, '--headless', '-u', 'NONE', '+lua print(vim.fn.stdpath("data"))', '+qa'],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=15,
+        )
+        # En modo headless, Neovim escribe sus mensajes en stderr.
+        paths = [
+            line.strip()
+            for line in (result.stdout + '\n' + result.stderr).splitlines()
+            if line.strip().startswith('/')
+        ]
         if len(paths) != 1:
             raise RuntimeError('No se pudo localizar el directorio de datos de Neovim.')
         target = Path(paths[0]) / 'lazy/lazy.nvim'
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(['git', 'clone', '--filter=blob:none', '--branch=stable', 'https://github.com/folke/lazy.nvim.git', str(target)], check=True)
-        # Interactive LazyVim installs plugins and permits inspecting Mason errors.
+            subprocess.run(
+                [
+                    'git',
+                    'clone',
+                    '--filter=blob:none',
+                    '--branch=stable',
+                    'https://github.com/folke/lazy.nvim.git',
+                    str(target),
+                ],
+                check=True,
+            )
+        # LazyVim interactivo instala los plugins y permite revisar los errores de Mason.
     return subprocess.call(wrapped([nvim, '-u', str(init), '.'], prefix), cwd=path, env=env)
 
 
@@ -202,13 +287,31 @@ def consult(name, question, approved=False):
     if name not in ('claude', 'agy') or not question.strip():
         raise ValueError('Indica claude o agy y una pregunta no vacía.')
     if not approved:
-        if not sys.stdin.isatty() or not confirm(f'Enviar esta pregunta a {name}: {question[:160]}'):
+        if not sys.stdin.isatty() or not confirm(
+            f'Enviar esta pregunta a {name}: {question[:160]}'
+        ):
             raise RuntimeError('Consulta cancelada. Se requiere autorización del envío.')
-    # No automatic file attachments, credentials, or repo scan. The providers still
-    # retain their own settings, auth and policies; plan mode is not an OS sandbox.
-    prompt = 'Responde como asesor técnico. No modifiques archivos ni ejecutes comandos.\n' + question
-    command = (['claude', '-p', '--permission-mode', 'plan', '--tools', '', '--disallowedTools', 'mcp__*', '--no-session-persistence', prompt]
-               if name == 'claude' else ['agy', '--mode=plan', '-p', prompt])
+    # Sin adjuntar archivos, credenciales ni el repositorio. Cada proveedor conserva su configuración,
+    # autenticación y políticas; el modo plan no es un sandbox del sistema operativo.
+    prompt = (
+        'Responde como asesor técnico. No modifiques archivos ni ejecutes comandos.\n' + question
+    )
+    command = (
+        [
+            'claude',
+            '-p',
+            '--permission-mode',
+            'plan',
+            '--tools',
+            '',
+            '--disallowedTools',
+            'mcp__*',
+            '--no-session-persistence',
+            prompt,
+        ]
+        if name == 'claude'
+        else ['agy', '--mode=plan', '-p', prompt]
+    )
     if not shutil.which(command[0]):
         raise RuntimeError(f'{command[0]} no instalado.')
     with tempfile.TemporaryDirectory(prefix='axiz-consult-') as folder:
@@ -220,26 +323,37 @@ def task_menu(kind, path, prefix):
     data = config()
     selected = project_options(path, data)
     entries = list(selected.get('tasks', {}).get(kind, {}).items())
-    if any((path / f).is_file() for f in ('Taskfile.yml', 'Taskfile.yaml', 'taskfile.yml', 'taskfile.yaml')):
+    if any(
+        (path / f).is_file()
+        for f in ('Taskfile.yml', 'Taskfile.yaml', 'taskfile.yml', 'taskfile.yaml')
+    ):
         entries.append(('Listar tareas Taskfile', ['task', '--list']))
-        for name in (('check', 'test', 'lint') if kind == 'tests' else ('run', 'build')):
+        for name in ('check', 'test', 'lint') if kind == 'tests' else ('run', 'build'):
             entries.append((f'Task: {name} (si existe)', ['task', name]))
     if kind == 'tests':
         if prefix or (path / 'pyproject.toml').exists():
             entries += [('pytest', ['python', '-m', 'pytest']), ('Ruff', ['ruff', 'check', '.'])]
-        if (path/'pom.xml').is_file():
-            entries.append(('Maven test', ['./mvnw' if (path/'mvnw').is_file() else 'mvn', 'test']))
-        if (path/'angular.json').is_file():
+        if (path / 'pom.xml').is_file():
+            entries.append(
+                ('Maven test', ['./mvnw' if (path / 'mvnw').is_file() else 'mvn', 'test'])
+            )
+        if (path / 'angular.json').is_file():
             entries.append(('Angular test', ['npm', 'test']))
     else:
-        if (path/'angular.json').is_file():
+        if (path / 'angular.json').is_file():
             entries.append(('Angular dev server', ['npm', 'start']))
-        if any((path / f).is_file() for f in ('compose.yaml','compose.yml','docker-compose.yaml','docker-compose.yml')):
-            entries += [('Compose ps', ['docker','compose','ps']), ('Compose logs', ['docker','compose','logs','--follow'])]
-        if any((path/f).is_file() for f in ('template.yaml','template.yml')):
-            entries.append(('SAM validate', ['sam','validate']))
-        if (path/'host.json').is_file():
-            entries.append(('Azure Functions local', ['func','start']))
+        if any(
+            (path / f).is_file()
+            for f in ('compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml')
+        ):
+            entries += [
+                ('Compose ps', ['docker', 'compose', 'ps']),
+                ('Compose logs', ['docker', 'compose', 'logs', '--follow']),
+            ]
+        if any((path / f).is_file() for f in ('template.yaml', 'template.yml')):
+            entries.append(('SAM validate', ['sam', 'validate']))
+        if (path / 'host.json').is_file():
+            entries.append(('Azure Functions local', ['func', 'start']))
     print('Perfiles:', ', '.join(selected.get('profiles', profiles(path, data))))
     value = choose(kind, entries + [('Terminal', None)])
     if value and confirm('Ejecutar en el proyecto: ' + ' '.join(value)):
@@ -248,15 +362,17 @@ def task_menu(kind, path, prefix):
 
 
 def worktrees():
-    subprocess.run(['git','worktree','list'], check=True)
+    subprocess.run(['git', 'worktree', 'list'], check=True)
     if not confirm('Crear un worktree nuevo en una rama nueva'):
         return 0
     branch = safe_arg(ask('Nueva rama'))
-    subprocess.run(['git','check-ref-format','--branch',branch], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(
+        ['git', 'check-ref-format', '--branch', branch], check=True, stdout=subprocess.DEVNULL
+    )
     target = ask('Directorio nuevo')
     if not target:
         return 0
     path = Path(target).expanduser().resolve()
     if path.exists():
         raise ValueError('El directorio debe ser nuevo.')
-    return subprocess.call(['git','worktree','add','-b',branch,str(path)])
+    return subprocess.call(['git', 'worktree', 'add', '-b', branch, str(path)])

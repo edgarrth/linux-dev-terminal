@@ -13,9 +13,9 @@ atuin = true
 # true: habilitar hook direnv si existe (requiere direnv allow por proyecto);
 # false: no habilitar el hook gestionado.
 direnv = false
-# Expresión regular Python (o el patrón (?!) si se desea desactivar la heurística
-# local; se recomienda conservar el patrón). Se aplica al indicador del prompt;
-# los inspectores mantienen su propia comprobación de nombres de producción.
+# Expresión regular Python para detectar nombres de producción (o (?!) para
+# desactivar la heurística; se recomienda conservarla). Se aplica a la alerta del
+# prompt y a las advertencias de los inspectores.
 production_pattern = '(?i)(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
 # Par [inicio, fin_exclusivo] de columnas rojas del banner: 0 <= inicio < fin <= 44.
 red_columns = [26, 33]

@@ -1,27 +1,32 @@
 #!/usr/bin/env python3
-"""Build a reproducible, self-extracting installer from the modular sources."""
+"""Genera dist/axiz-dev-terminal-vX.Y.Z.sh: instalador autoextraíble y reproducible."""
+
 import base64
 import gzip
 import hashlib
 import io
 from pathlib import Path
 import tarfile
+import sys
 import textwrap
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from configure_linux import SKIPPED  # noqa: E402
+
 VERSION = (ROOT / 'VERSION').read_text().strip()
 OUT = ROOT / 'dist'
 
 
 def build():
-    files = [ROOT / 'install.sh', ROOT / 'uninstall.sh', ROOT / 'VERSION',
-             ROOT / 'LICENSE']
+    files = [ROOT / 'install.sh', ROOT / 'uninstall.sh', ROOT / 'VERSION', ROOT / 'LICENSE']
     for folder in ('scripts', 'config', 'bin', 'layouts', 'themes'):
-        files += [p for p in (ROOT / folder).rglob('*') if p.is_file()
-                  and '__pycache__' not in p.parts and p.suffix != '.pyc'
-                  and not any(part.startswith('.') for part in p.relative_to(ROOT).parts)
-                  and p.name not in ('developer.local.json', 'lazy-lock.json', 'lazyvim.json', 'AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md')
-                  and p.relative_to(ROOT).as_posix() not in ('config/axiz/user.toml', 'config/axiz/theme', 'config/axiz/connections.toml')]
+        for path in (ROOT / folder).rglob('*'):
+            relative = path.relative_to(ROOT)
+            hidden = any(part.startswith('.') for part in relative.parts)
+            # Nunca se empaquetan preferencias personales ni estado del editor o de los agentes.
+            if path.is_file() and not hidden and path.name not in SKIPPED and path.suffix != '.pyc':
+                files.append(path)
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode='w', format=tarfile.USTAR_FORMAT) as archive:
         for path in sorted(files):
@@ -34,16 +39,16 @@ def build():
     compressed = gzip.compress(buffer.getvalue(), mtime=0)
     payload = '\n'.join(textwrap.wrap(base64.b64encode(compressed).decode('ascii'), width=76))
     sha = hashlib.sha256(compressed).hexdigest()
-    prefix = '''#!/usr/bin/env bash
-# Axiz Dev Terminal - generated release {version} (do not edit).
-# Sources: scripts/, config/, bin/, themes/, layouts/, install.sh, uninstall.sh. MIT license.
+    prefix = f'''#!/usr/bin/env bash
+# Axiz Dev Terminal - release {VERSION} generada por tools/build-release.py (no editar).
+# Fuentes: scripts/, config/, bin/, themes/, layouts/, install.sh, uninstall.sh. Licencia MIT.
 set -Eeuo pipefail
 umask 077
 bundle_dir=$(mktemp -d)
 trap 'rm -rf -- "$bundle_dir"' EXIT
-base64 -d > "$bundle_dir/payload.tar.gz" <<'FEDORA_DEV_PAYLOAD'
-'''.format(version=VERSION)
-    suffix = '''\nFEDORA_DEV_PAYLOAD
+base64 -d > "$bundle_dir/payload.tar.gz" <<'AXIZ_PAYLOAD'
+'''
+    suffix = f'''\nAXIZ_PAYLOAD
 printf '%s  %s\\n' '{sha}' "$bundle_dir/payload.tar.gz" | sha256sum -c - >/dev/null
 mkdir "$bundle_dir/repo"
 tar -xzf "$bundle_dir/payload.tar.gz" -C "$bundle_dir/repo"
@@ -53,12 +58,14 @@ if [[ ${{1:-}} == --uninstall ]]; then
 else
   bash "$bundle_dir/repo/install.sh" "$@"
 fi
-'''.format(sha=sha)
+'''
     OUT.mkdir(exist_ok=True)
     output = OUT / f'axiz-dev-terminal-v{VERSION}.sh'
     output.write_text(prefix + payload + suffix, encoding='utf-8', newline='\n')
     output.chmod(0o755)
-    (OUT / (output.name + '.sha256')).write_text(f'{hashlib.sha256(output.read_bytes()).hexdigest()}  {output.name}\n')
+    (OUT / (output.name + '.sha256')).write_text(
+        f'{hashlib.sha256(output.read_bytes()).hexdigest()}  {output.name}\n'
+    )
     print(output)
 
 

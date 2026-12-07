@@ -1,9 +1,9 @@
-# Called through powershell.exe -NoProfile -NonInteractive -Command -.
-# FEDORA_DEV_WINDOWS_CONFIG is base64 UTF-8 JSON with font_dir and backup_dir.
-# No administrator rights and no ExecutionPolicy changes are requested.
+# Se ejecuta con powershell.exe -NoProfile -NonInteractive -Command - (desde windows_bridge.py).
+# AXIZ_WINDOWS_CONFIG: JSON UTF-8 en base64 con font_dir y backup_dir (rutas de Windows).
+# No solicita permisos de administrador ni cambia la ExecutionPolicy.
 $ErrorActionPreference = 'Stop'
 try {
-    $configBytes = [Convert]::FromBase64String($env:FEDORA_DEV_WINDOWS_CONFIG)
+    $configBytes = [Convert]::FromBase64String($env:AXIZ_WINDOWS_CONFIG)
     $config = [Text.Encoding]::UTF8.GetString($configBytes) | ConvertFrom-Json
     if (-not $config.font_dir -or -not $config.backup_dir) {
         throw 'Faltan font_dir o backup_dir.'
@@ -28,11 +28,11 @@ try {
             throw ('No se encontro la fuente esperada: ' + $fontName)
         }
     }
-    # Windows broadcasts WM_FONTCHANGE so other processes can discover the font.
+    # WM_FONTCHANGE avisa a las demás aplicaciones de que hay una fuente nueva.
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class FedoraDevFontNative {
+public static class AxizFontNative {
     [DllImport("gdi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
     public static extern int AddFontResourceEx(string file, uint flags, IntPtr reserved);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
@@ -69,7 +69,7 @@ public static class FedoraDevFontNative {
             registry_previous_value = $previousValue; changed = $changed; verified = $false
         }
         $receipt += $entry
-        # Persist state before the first write so a partial failure has a receipt.
+        # Se registra el estado antes de escribir: un fallo parcial deja recibo.
         $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (
             Join-Path $backupDirectory 'receipt.json') -Encoding UTF8
         if ($changed) {
@@ -84,15 +84,15 @@ public static class FedoraDevFontNative {
             throw ('No se pudo verificar el registro de la fuente: ' + $fontName)
         }
         $entry.verified = $true
-        $registered = [FedoraDevFontNative]::AddFontResourceEx($destination, 0, [IntPtr]::Zero)
+        $registered = [AxizFontNative]::AddFontResourceEx($destination, 0, [IntPtr]::Zero)
         if ($registered -eq 0) {
             Write-Warning ('La fuente quedo registrada, pero Windows no la cargo en esta sesion: ' + $fontName)
         }
     }
     $broadcastResult = [UIntPtr]::Zero
-    [void][FedoraDevFontNative]::SendMessageTimeout(
+    [void][AxizFontNative]::SendMessageTimeout(
         [IntPtr]65535, 29, [UIntPtr]::Zero, [IntPtr]::Zero, 2, 1000, [ref]$broadcastResult)
-    # A final marker prevents treating a no-op PowerShell stdin run as success.
+    # El marcador final evita tomar como éxito una ejecución que no hizo nada.
     [PSCustomObject]@{
         status = 'installed'; font_family = 'JetBrainsMono Nerd Font Mono'
         font_count = $receipt.Count; files = $receipt

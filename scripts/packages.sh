@@ -1,54 +1,63 @@
 # shellcheck shell=bash
+# Paquetes de los repositorios DNF configurados (nunca COPR, curl | sh ni binarios arbitrarios).
+
+# Base: siempre se instala; un fallo detiene la instalación.
+AX_BASE_PACKAGES=(zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zoxide ripgrep fd-find
+  git python3 tar gzip xz fontconfig ca-certificates shadow-utils fastfetch tmux btop less)
+# Herramientas de los workspaces disponibles en Fedora. Las ausentes solo generan un aviso.
+# lazygit, lazydocker y yazi no están en los repositorios oficiales: extras.sh usa su release.
+AX_EXTRA_PACKAGES=(lazygit lazydocker yazi atuin neovim gcc make unzip tree-sitter-cli git-delta direnv
+  jq yq gh glow hyperfine tealdeer gum k9s helm awscli2 /usr/bin/kubectl ncdu lnav iproute
+  /usr/bin/psql /usr/bin/mysql /usr/bin/redis-cli kcat grpcurl httpie nvtop uv go-task ShellCheck shfmt)
+
 install_packages() {
   sudo -v
   info 'Instalando paquetes base desde los repositorios configurados en Fedora...'
-  ft_packages=(zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zoxide
-               ripgrep fd-find git python3 tar gzip xz fontconfig ca-certificates shadow-utils
-               fastfetch tmux btop less)
-  if ! command -v curl >/dev/null; then ft_packages+=(/usr/bin/curl); fi
-  sudo dnf install -y "${ft_packages[@]}"
-  /usr/bin/python3 -c 'import sys; assert sys.version_info >= (3, 11), "Se requiere Python 3.11 o posterior"'
-  # Only official/configured DNF repositories; do not add COPR, curl-pipe-shell or arbitrary binaries.
-  local -a extras=()
-  if [[ ${FT_MINIMAL:-0} -eq 0 ]]; then
-    extras+=(lazygit atuin neovim gcc make unzip tree-sitter-cli yazi git-delta direnv jq yq gh glow hyperfine tealdeer gum lazydocker
-      k9s helm stern awscli2 /usr/bin/kubectl ncdu lnav iproute
-      /usr/bin/psql /usr/bin/mysql /usr/bin/redis-cli kcat grpcurl httpie websocat hurl k6 nvtop uv watchexec go-task tflint ShellCheck shfmt)
+  local -a base=("${AX_BASE_PACKAGES[@]}") extras=()
+  command -v curl >/dev/null || base+=(/usr/bin/curl)
+  sudo dnf install -y "${base[@]}"
+  /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+    die 'Se requiere Python 3.11 o posterior.'
+
+  if [[ $AX_MINIMAL -eq 0 ]]; then
+    extras=("${AX_EXTRA_PACKAGES[@]}")
+  elif [[ $AX_WITH_CLIENTS -eq 1 ]]; then
+    extras=(uv)
   fi
-  if [[ ${FT_WITH_CLOUD:-0} -eq 1 && ${FT_MINIMAL:-0} -eq 1 ]]; then extras+=(k9s awscli2 /usr/bin/kubectl helm); fi
-  if [[ ${#extras[@]} -gt 0 ]]; then
-    info 'Instalando herramientas adicionales (segun disponibilidad en DNF)...'
-    # DNF5 supports --skip-unavailable, while older versions may not. Fallback individually.
-    if ! sudo dnf install -y --skip-unavailable "${extras[@]}"; then
-      for package in "${extras[@]}"; do
-        sudo dnf install -y "$package" || warn "Paquete opcional no instalado: $package"
-      done
-    fi
+  [[ ${#extras[@]} -gt 0 ]] || return 0
+  info 'Instalando herramientas de los workspaces (segun disponibilidad en DNF)...'
+  local package
+  # DNF5 admite --skip-unavailable; si falla, se intenta paquete por paquete.
+  if ! sudo dnf install -y --skip-unavailable "${extras[@]}"; then
     for package in "${extras[@]}"; do
-      case "$package" in
-        lazygit|lazydocker|yazi) continue ;;
-        /usr/bin/*) [[ -x "$package" ]] || warn "Cliente no disponible: $package"; continue ;;
-      esac
-      rpm -q --quiet "$package" || warn "Paquete opcional ausente: $package. Consulta axiz doctor."
+      sudo dnf install -y "$package" || true
     done
   fi
+  for package in "${extras[@]}"; do
+    case "$package" in
+      lazygit | lazydocker | yazi) ;;
+      /usr/bin/*) [[ -x $package ]] || warn "Cliente no disponible en DNF: $package" ;;
+      *) rpm -q --quiet --whatprovides "$package" || warn "Paquete no disponible en DNF: $package. Consulta axiz doctor." ;;
+    esac
+  done
 }
 
-# PyPI clients are an explicit opt-in. Never overwrite pre-existing commands or tool environments.
+# Clientes de PyPI: opcionales (--with-clients). Nunca reemplazan comandos ni entornos existentes.
 install_optional_clients() {
-  [[ ${FT_WITH_CLIENTS:-0} -eq 1 ]] || return 0
+  [[ $AX_WITH_CLIENTS -eq 1 ]] || return 0
   if ! command -v uv >/dev/null; then
-    warn 'uv no disponible: instala los clientes siguiendo el README.'
+    warn 'uv no disponible: no se instalaron los clientes de --with-clients.'
     return 0
   fi
-  local entry cli spec
   export PATH="$HOME/.local/bin:$PATH"
+  local entry cli spec
   for entry in 'harlequin|harlequin[postgres,mysql]' 'posting|posting' 'hf|huggingface_hub' 'pgcli|pgcli' 'mycli|mycli'; do
-    cli=${entry%%|*}; spec=${entry#*|}
-    if command -v "$cli" >/dev/null || [[ -e "$HOME/.local/bin/$cli" || -L "$HOME/.local/bin/$cli" ]]; then
+    cli=${entry%%|*}
+    spec=${entry#*|}
+    if command -v "$cli" >/dev/null || [[ -e $HOME/.local/bin/$cli || -L $HOME/.local/bin/$cli ]]; then
       continue
     fi
-    info "Instalando cliente opcional $cli en entorno uv aislado..."
+    info "Instalando cliente opcional $cli en un entorno uv aislado..."
     uv tool install "$spec" || warn "Cliente $cli no instalado. Revisa el README."
   done
 }

@@ -1,106 +1,106 @@
 #!/usr/bin/env bash
-# shellcheck shell=bash
+# Instalador de AXiZ Dev Terminal para Fedora (nativo o WSL). Ejecutar SIN sudo.
 set -Eeuo pipefail
-FT_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-FT_VERSION=$(<"$FT_ROOT/VERSION")
-# shellcheck source=config/versions.env
-source "$FT_ROOT/config/versions.env"
-FT_SKIP_WINDOWS=0
-FT_KEEP_SHELL=0
-FT_MINIMAL=0
-FT_WITH_CLOUD=0
-FT_WITH_CLIENTS=0
-FT_WARNINGS=0
-FT_TEMP=''
-FT_BACKUP=''
-FT_FONT_STATUS='pendiente'
-FT_WINDOWS_STATUS='pendiente'
-FT_SHELL_STATUS='sin cambios'
+AX_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+AX_VERSION=$(<"$AX_ROOT/VERSION")
+# shellcheck source=config/versions.sh
+source "$AX_ROOT/config/versions.sh"
+
+# Opciones de línea de comandos.
+AX_SKIP_WINDOWS=0
+AX_KEEP_SHELL=0
+AX_MINIMAL=0
+AX_WITH_CLIENTS=0
+
+# Estado compartido por los módulos de scripts/ (MAYÚSCULAS = compartido; minúsculas = local).
+AX_WARNINGS=0
+AX_TEMP=''
+AX_BACKUP=''
+AX_USER=''
+AX_DISTRO=''
+AX_CONFIG=''
+AX_STATE=''
+AX_FONTS=''
+AX_PREVIOUS_SHELL=''
+AX_ZSHRC=''
+AX_FONTS_READY=0
+AX_FONT_STATUS='pendiente'
+AX_SHELL_STATUS='sin cambios'
+AX_WINDOWS_STATUS='no aplica (sin WSL)'
+
 usage() {
-  printf 'Axiz Dev Terminal para Fedora WSL - version %s\n' "$FT_VERSION"
+  printf 'Axiz Dev Terminal %s para Fedora (nativo o WSL)\n' "$AX_VERSION"
   cat <<'HELP'
 
 Uso:
-  bash install.sh
-  bash install.sh --skip-windows
-  bash install.sh --keep-shell
+  bash install.sh [opciones]
 
 Opciones:
-  --skip-windows  Configura Fedora y descarga la fuente; no modifica Windows.
-  --minimal      Solo herramientas base, Fastfetch, tmux y btop.
-  --with-cloud   Compatibilidad: añade clientes cloud si se usa --minimal.
-  --with-clients Instala clientes Python adicionales con uv tool (PyPI).
-  --keep-shell   Conserva la shell de inicio de sesion. El perfil Axiz Dev
-                 seguira abriendo Zsh, o puedes iniciarlo con: zsh
-  -h, --help     Muestra esta ayuda y termina sin modificar nada.
+  --with-clients  Añade Harlequin, Posting, Hugging Face CLI, pgcli y mycli en
+                  entornos uv aislados (PyPI).
+  --minimal       Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd,
+                  Fastfetch, tmux y btop.
+  --keep-shell    Conserva la shell de inicio de sesion; Zsh se abre con: zsh
+  --skip-windows  En WSL, no modifica Windows (deja el perfil para instalarlo a mano).
+  -h, --help      Muestra esta ayuda y termina sin modificar nada.
 
-Instala desde DNF:
-  zsh, zsh-autosuggestions, zsh-syntax-highlighting, eza, bat, fzf,
-  zoxide, ripgrep, fd-find, fastfetch, tmux, btop y dependencias basicas.
-Por defecto intenta instalar herramientas de los ocho layouts desde DNF.
-Los clientes no disponibles se reportan mediante axiz doctor.
---with-clients añade Harlequin, Posting y Hugging Face CLI en entornos uv aislados.
-Si faltan LazyGit, Lazydocker o Yazi en DNF, usa releases oficiales con SHA-256 fijado.
-Los fallos opcionales generan avisos.
-Incluye AXiZ Home, temas, atajos Alt+0..8, menú y ocho workspaces bajo demanda.
-Instala Starship (version fijada en config/versions.env) en ~/.local/bin si falta o es anterior a esa version.
-Conserva una version igual o posterior que ya tengas disponible.
-Configura AXiZ Dark, prompt de dos lineas, Git, lenguajes,
-entorno virtual, hora y contexto local de AWS/Kubernetes/Terraform.
-Developer: axiz ide setup prepara LazyVim (Neovim >= 0.11.2).
-Detecta Conda existente; Codex, Claude, agy y Agent Deck son clientes externos.
-No instala runtimes de desarrollo, Docker Engine, clústeres, servidores de BD,
-Ollama, vLLM ni modelos de IA.
-Python 3 se instala como dependencia del instalador si hace falta.
+Funciona en Fedora y derivados (ID o ID_LIKE=fedora): instalacion nativa, Fedora
+WSL, Fedora Remix for WSL, toolbox y distrobox. Requiere x86_64 o aarch64.
 
-En Windows, intenta instalar JetBrainsMono Nerd Font Mono para tu usuario
-y crear un perfil independiente Axiz Dev mediante un fragmento oficial
-de Windows Terminal. Requiere interoperabilidad WSL/PowerShell habilitada.
-No instala Windows Terminal ni cambia el perfil predeterminado de esa app.
+Instala desde los repositorios DNF configurados las herramientas de los ocho
+workspaces; las ausentes se notifican sin detener la instalacion. LazyGit,
+Lazydocker y Yazi se descargan de su release oficial (SHA-256 fijado en
+config/versions.sh) si DNF no las ofrece, igual que Starship y la Nerd Font.
+axiz doctor separa lo instalado por AXiZ de los clientes externos opcionales.
 
-Ejecuta SIN sudo. Se pedira sudo para DNF y para cambiar tu shell a Zsh.
-Los archivos modificados se respaldan con fecha. Repetir el instalador
-actualiza su configuracion propia, sin duplicar el bloque de .zshrc.
-Al finalizar, abre el perfil Axiz Dev en Windows Terminal.
-No es necesario reiniciar WSL ni cerrar sus procesos.
+En WSL, ademas, instala la fuente en Windows y crea el perfil "Axiz Dev" en
+Windows Terminal mediante un fragmento JSON, sin cambiar el perfil predeterminado.
+
+Ejecuta SIN sudo: se pedira sudo para DNF y para cambiar tu shell a Zsh.
+Los archivos modificados se respaldan y se revierten con: bash uninstall.sh
+Repetir el instalador actualiza su configuracion sin duplicarla.
 HELP
 }
+
 # shellcheck source=scripts/common.sh
-source "$FT_ROOT/scripts/common.sh"
+source "$AX_ROOT/scripts/common.sh"
 # shellcheck source=scripts/backup.sh
-source "$FT_ROOT/scripts/backup.sh"
+source "$AX_ROOT/scripts/backup.sh"
 # shellcheck source=scripts/packages.sh
-source "$FT_ROOT/scripts/packages.sh"
+source "$AX_ROOT/scripts/packages.sh"
 # shellcheck source=scripts/extras.sh
-source "$FT_ROOT/scripts/extras.sh"
+source "$AX_ROOT/scripts/extras.sh"
 # shellcheck source=scripts/prompt.sh
-source "$FT_ROOT/scripts/prompt.sh"
+source "$AX_ROOT/scripts/prompt.sh"
 # shellcheck source=scripts/shell.sh
-source "$FT_ROOT/scripts/shell.sh"
+source "$AX_ROOT/scripts/shell.sh"
 # shellcheck source=scripts/fonts.sh
-source "$FT_ROOT/scripts/fonts.sh"
+source "$AX_ROOT/scripts/fonts.sh"
 # shellcheck source=scripts/windows.sh
-source "$FT_ROOT/scripts/windows.sh"
+source "$AX_ROOT/scripts/windows.sh"
 # shellcheck source=scripts/report.sh
-source "$FT_ROOT/scripts/report.sh"
-trap cleanup EXIT
-trap 'on_error "$LINENO"' ERR
-for ft_arg in "$@"; do
-  case "$ft_arg" in
-    --skip-windows) FT_SKIP_WINDOWS=1 ;;
-    --keep-shell) FT_KEEP_SHELL=1 ;;
-    --minimal) FT_MINIMAL=1 ;;
-    --with-cloud) FT_WITH_CLOUD=1 ;;
-    --with-clients) FT_WITH_CLIENTS=1 ;;
-    -h|--help) usage; exit 0 ;;
-    *) die "Opcion desconocida: $ft_arg. Consulta --help." ;;
+source "$AX_ROOT/scripts/report.sh"
+
+for arg in "$@"; do
+  case "$arg" in
+    --skip-windows) AX_SKIP_WINDOWS=1 ;;
+    --keep-shell) AX_KEEP_SHELL=1 ;;
+    --minimal) AX_MINIMAL=1 ;;
+    --with-clients) AX_WITH_CLIENTS=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "Opcion desconocida: $arg. Consulta --help." ;;
   esac
 done
 
+trap cleanup EXIT
+trap 'on_error "$LINENO"' ERR
 verify_environment
 prepare_backup
-info "Axiz Dev $FT_VERSION | ${PRETTY_NAME:-Fedora} | usuario: $ft_user"
-printf 'Respaldos: %s\n' "$FT_BACKUP"
+info "Axiz Dev $AX_VERSION | ${PRETTY_NAME:-Fedora} | usuario: $AX_USER"
+printf 'Respaldos: %s\n' "$AX_BACKUP"
 install_packages
 install_starship
 prepare_extra_tools
@@ -108,5 +108,7 @@ validate_prompt
 configure_shell
 install_optional_clients
 install_fonts
-configure_windows
+if is_wsl; then
+  configure_windows
+fi
 write_report

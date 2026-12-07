@@ -14,17 +14,17 @@ work=$(mktemp -d)
 trap 'tmux -L "$AXIZ_TMUX_SOCKET" kill-server 2>/dev/null || true; rm -rf "$work"' EXIT
 export HOME="$work/home"
 mkdir -p "$HOME" "$work/project with spaces"
-# Fake all TUIs: keep panes alive, without invoking external tools or APIs.
+# TUIs simuladas: mantienen los paneles vivos sin invocar herramientas ni APIs externas.
 mkdir "$work/fakebin"
 for tool in lazygit btop yazi nvim k9s lazydocker codex claude agy; do
-  printf '#!/bin/sh\nexec sleep 120\n' > "$work/fakebin/$tool"
+  printf '#!/bin/sh\nexec sleep 120\n' >"$work/fakebin/$tool"
   chmod +x "$work/fakebin/$tool"
 done
 export PATH="$work/fakebin:$PATH"
 python3 bin/axiz dev "$work/project with spaces" --detached
 name=$(tmux -L "$AXIZ_TMUX_SOCKET" list-sessions -F '#S')
 [[ $(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -t "$name:editor" | wc -l) -eq 3 ]]
-# Exercise hide/show without relaunch and lazy advisor creation on the real server.
+# Ocultar/mostrar sin relanzar y creación diferida de agentes sobre un tmux real.
 read -r sid wid socket < <(tmux -L "$AXIZ_TMUX_SOCKET" display-message -p -t "$name:editor" '#{session_id} #{window_id} #{socket_path}')
 codex_pane=$(tmux -L "$AXIZ_TMUX_SOCKET" list-panes -s -t "$name" -F '#{pane_id} #{@axiz_role}' | awk '$2=="codex" {print $1}')
 python3 bin/axiz _toggle codex "$sid" "$wid" "$socket"

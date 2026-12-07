@@ -1,4 +1,4 @@
--- AXiZ editor: isolated runtime, native syntax until the IDE is initialized.
+-- Editor AXiZ: datos aislados (NVIM_APPNAME=axiz-nvim); sintaxis nativa hasta ejecutar axiz ide setup.
 vim.g.mapleader = " "
 vim.g.maplocalleader = "\\"
 vim.g.lazyvim_python_lsp = "basedpyright"
@@ -53,7 +53,7 @@ local spec = { { "LazyVim/LazyVim", import = "lazyvim.plugins" },
 for name, extra in pairs(extras) do
   if languages[name] then table.insert(spec, { import = "lazyvim.plugins.extras.lang." .. extra }) end
 end
--- Use the Python selected in the workspace rather than a global interpreter.
+-- Se usa el Python del entorno elegido en el workspace, no un intérprete global.
 local python = vim.env.AXIZ_PROJECT_PYTHON
 local servers = {}
 for name, server in pairs({ html = "html", css = "cssls", scss = "cssls", bash = "bashls", xml = "lemminx" }) do
@@ -80,7 +80,7 @@ vim.list_extend(spec, {
   { "sindrets/diffview.nvim", cmd = { "DiffviewOpen", "DiffviewFileHistory", "DiffviewClose" } },
   { "christoomey/vim-tmux-navigator", keys = { "<C-h>", "<C-j>", "<C-k>", "<C-l>" } },
 })
--- Additional plugins are names in trusted local JSON, never project code.
+-- Plugins adicionales: nombres en el JSON local de confianza, nunca código del proyecto.
 for _, plugin in ipairs(options.extra_plugins or {}) do
   if type(plugin) == "string" and plugin:match("^[%w_.-]+/[%w_.-]+$") then
     table.insert(spec, { plugin })
