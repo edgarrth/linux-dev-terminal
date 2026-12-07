@@ -42,6 +42,7 @@ jobs:
             dnf -q repoquery --whatprovides "$package" | grep -q . || { echo "::error::Paquete base ausente: $package"; exit 1; }
           done
           for package in "${AX_EXTRA_PACKAGES[@]}"; do
+            case "$package" in lazygit | lazydocker | yazi) continue ;; esac # Con fallback a su release.
             dnf -q repoquery --whatprovides "$package" | grep -q . || echo "::warning::No disponible en Fedora ${{ matrix.release }}: $package"
           done
       - name: Starship, Fastfetch and Atuin with the repository configuration

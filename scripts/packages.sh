@@ -5,9 +5,10 @@
 AX_BASE_PACKAGES=(zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zoxide ripgrep fd-find
   git python3 tar gzip xz fontconfig ca-certificates shadow-utils fastfetch tmux btop less)
 # Herramientas de los workspaces disponibles en Fedora. Las ausentes solo generan un aviso.
-# lazygit, lazydocker y yazi no están en los repositorios oficiales: extras.sh usa su release.
+# lazygit, lazydocker y yazi pueden faltar según la versión: extras.sh usa entonces su release.
+# Las rutas /usr/bin/* dejan que DNF elija el paquete que provee el comando en cada versión.
 AX_EXTRA_PACKAGES=(lazygit lazydocker yazi atuin neovim gcc make unzip tree-sitter-cli git-delta direnv
-  jq yq gh glow hyperfine tealdeer gum k9s helm awscli2 /usr/bin/kubectl ncdu lnav iproute
+  jq yq gh glow hyperfine /usr/bin/tldr gum k9s helm awscli2 /usr/bin/kubectl ncdu lnav iproute
   /usr/bin/psql /usr/bin/mysql /usr/bin/redis-cli kcat grpcurl httpie nvtop uv go-task ShellCheck)
 
 install_packages() {
