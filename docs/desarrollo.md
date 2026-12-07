@@ -85,7 +85,8 @@ axiz-dev-terminal/
 La suite se ejecuta desde la raíz, sin credenciales, modelos ni servicios externos. Las herramientas de validación están disponibles en Fedora:
 
 ```bash
-sudo dnf install -y python3 zsh bats tmux lua ShellCheck shfmt ruff
+sudo dnf install -y python3 zsh bats tmux lua ShellCheck ruff
+sudo dnf install -y shfmt  # opcional: no existe en todas las versiones de Fedora
 bash tests/run.sh
 ```
 
