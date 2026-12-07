@@ -256,6 +256,15 @@ class DeveloperTests(unittest.TestCase):
             ('codex', status('Logged in using ChatGPT'), 'suscripción'),
             ('codex', status('Logged in using an API key - sk-***'), 'API'),
             ('codex', status('Not logged in', 1), 'sin sesión'),
+            (
+                'agy',
+                status(
+                    '{"status": "SUCCESS", "response": "Gemini Models\\tWeekly Limit Remaining\\t80%\\t2026-12-14\\nGemini Models\\tFive Hour Limit Remaining\\t35%\\t2026-12-07\\n"}'
+                ),
+                'suscripción',
+            ),
+            ('agy', status('Error: Please sign in to view account usage.', 1), 'sin sesión'),
+            ('agy', status('{"status": "ERROR"}'), 'desconocido'),
         ]
         for name, result, expected in cases:
             with (
@@ -264,8 +273,17 @@ class DeveloperTests(unittest.TestCase):
                 patch.object(dev.subprocess, 'run', return_value=result),
             ):
                 self.assertEqual(dev.auth_status(name)[0], expected)
-        with patch.object(dev.shutil, 'which', return_value='/bin/agy'):
-            self.assertEqual(dev.auth_status('agy')[0], 'desconocido')
+        with (
+            patch.object(dev.shutil, 'which', return_value='/bin/agy'),
+            patch.object(
+                dev.subprocess,
+                'run',
+                return_value=status(
+                    '{"status": "SUCCESS", "response": "Gemini Models\\tWeekly Limit Remaining\\t80%\\t2026-12-14\\nGemini Models\\tFive Hour Limit Remaining\\t35%\\t2026-12-07\\n"}'
+                ),
+            ),
+        ):
+            self.assertEqual(dev.auth_status('agy'), ('suscripción', 'cuota restante mínima 35%'))
 
     def test_agent_warns_but_keeps_api_variables(self):
         with (

@@ -299,7 +299,7 @@ def agent(name, prefix='', resume=False):
 # Pistas para los fallos más comunes de una consulta: (patrón en la salida, recomendación).
 CONSULT_ERRORS = (
     (
-        r'not logged in|log ?in|/login|unauthori[sz]ed|authenticat|\b401\b|invalid api key',
+        r'not logged in|log ?in|sign ?in|/login|unauthori[sz]ed|authenticat|\b401\b|invalid api key',
         'Sin sesión válida: inicia sesión con la CLI oficial (claude auth login / abre agy) y repite.',
     ),
     (
@@ -381,15 +381,26 @@ def consult(name, question, approved=False):
 
 
 def auth_status(name):
-    """(modo, detalle) con el comando de estado oficial de la CLI; nunca lee archivos de credenciales."""
-    commands = {'claude': ['claude', 'auth', 'status'], 'codex': ['codex', 'login', 'status']}
+    """(modo, detalle) según el comando de estado oficial de cada CLI; nunca lee archivos de credenciales.
+
+    agy no tiene "auth status": `agy usage` consulta la cuota de la cuenta (sin inferencia ni
+    consumo) y solo responde con una sesión iniciada.
+    """
+    commands = {
+        'claude': ['claude', 'auth', 'status'],
+        'codex': ['codex', 'login', 'status'],
+        'agy': ['agy', 'usage', '--json'],
+    }
     if not shutil.which(name):
         return 'no instalado', ''
-    if name not in commands:
-        return 'desconocido', 'la CLI no ofrece un comando de estado'
     try:
         result = subprocess.run(
-            commands[name], capture_output=True, text=True, errors='replace', timeout=15
+            commands[name],
+            capture_output=True,
+            text=True,
+            errors='replace',
+            timeout=20,
+            stdin=subprocess.DEVNULL,
         )
     except (OSError, subprocess.TimeoutExpired):
         return 'desconocido', 'el comando de estado no respondió'
@@ -405,11 +416,36 @@ def auth_status(name):
         if method == 'claude.ai' and provider in ('', 'firstParty'):
             return 'suscripción', 'claude.ai'
         return 'API', f'{method} {provider}'.strip()
+    if name == 'agy':
+        return agy_status(result, output)
     if result.returncode:
         return 'sin sesión', 'codex login'
     if 'chatgpt' in output.lower():
         return 'suscripción', clean(output.splitlines()[0])
     return 'API', clean(output.splitlines()[0]) if output else ''
+
+
+def agy_status(result, output):
+    """Interpreta `agy usage --json`: filas grupo, límite, % restante y reinicio, separadas por tabuladores."""
+    if result.returncode:
+        if re.search(r'sign ?in|log ?in', output, re.I):
+            return 'sin sesión', 'ejecuta agy sin argumentos para iniciar sesión'
+        return 'desconocido', clean(output)[:120]
+    try:
+        data = json.loads(result.stdout)
+    except ValueError:
+        return 'desconocido', clean(output)[:120]
+    if data.get('status') != 'SUCCESS':
+        return 'desconocido', clean(data.get('status', ''))[:60]
+    remaining = [
+        int(row.split('\t')[2].rstrip('%'))
+        for row in data.get('response', '').splitlines()
+        if row.count('\t') >= 3 and row.split('\t')[2].rstrip('%').isdigit()
+    ]
+    return (
+        'suscripción',
+        f'cuota restante mínima {min(remaining)}%' if remaining else 'cuota de la cuenta',
+    )
 
 
 def task_menu(kind, path, prefix):

@@ -108,7 +108,7 @@ La respuesta tiene un límite de tiempo (`consult.timeout`, 300 s por defecto, e
 
 AXiZ solo lanza las CLIs oficiales con la sesión que iniciaste en cada una; nunca lee, copia ni transmite tokens. Algunas variables de entorno hacen que una CLI facture por API en lugar de usar tu suscripción, por ejemplo `ANTHROPIC_API_KEY` en Claude Code. La lista de cada agente está en `agents.<agente>.api_env` de `developer.json`.
 
-- `axiz doctor` muestra el estado de sesión que informa cada CLI (`claude auth status`, `codex login status`; `agy` no ofrece un comando equivalente) y avisa si alguna de esas variables está definida.
+- `axiz doctor` muestra el estado de sesión que informa cada CLI: `claude auth status`, `codex login status` y, para Antigravity, `agy usage` (consulta la cuota de la cuenta sin hacer inferencia y solo responde con una sesión iniciada) y avisa si alguna de esas variables está definida.
 - `axiz consult` las retira del entorno de la consulta mientras `consult.subscription_only` sea `true`. Es seguro porque la consulta no ejecuta herramientas.
 - `axiz agent` y los atajos F1–F3 solo advierten, sin retirarlas, porque el agente ejecuta comandos del proyecto que pueden necesitarlas (por ejemplo, las pruebas de una aplicación de IA).
 

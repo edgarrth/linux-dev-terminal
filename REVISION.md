@@ -231,7 +231,7 @@ Mejoras derivadas del análisis externo. Por decisión del usuario, no se crea u
 
 | Mejora | Estado | Implementación |
 |---|---|---|
-| Sesión de cada agente | ✅ | `axiz doctor` → sección "Agentes" con `claude auth status` y `codex login status`; `agy` no ofrece un comando de estado. Nunca lee archivos de credenciales. |
+| Sesión de cada agente | ✅ | `axiz doctor` → sección "Agentes" con `claude auth status` y `codex login status`; `agy usage` para Antigravity (cuota de la cuenta, sin inferencia). Nunca lee archivos de credenciales. |
 | Evitar facturación por API | ✅ | `agents.<agente>.api_env` en `developer.json`: `doctor` avisa, `axiz agent` advierte y `axiz consult` retira esas variables (`consult.subscription_only`). |
 | Timeout de consultas | ✅ | `consult.timeout` (300 s por defecto). |
 | Diagnóstico de errores | ✅ | Pistas para sin sesión, límite de uso y conectividad. |
