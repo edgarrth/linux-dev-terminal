@@ -8,7 +8,7 @@ AX_BASE_PACKAGES=(zsh zsh-autosuggestions zsh-syntax-highlighting eza bat fzf zo
 # lazygit, lazydocker y yazi no están en los repositorios oficiales: extras.sh usa su release.
 AX_EXTRA_PACKAGES=(lazygit lazydocker yazi atuin neovim gcc make unzip tree-sitter-cli git-delta direnv
   jq yq gh glow hyperfine tealdeer gum k9s helm awscli2 /usr/bin/kubectl ncdu lnav iproute
-  /usr/bin/psql /usr/bin/mysql /usr/bin/redis-cli kcat grpcurl httpie nvtop uv go-task ShellCheck shfmt)
+  /usr/bin/psql /usr/bin/mysql /usr/bin/redis-cli kcat grpcurl httpie nvtop uv go-task ShellCheck)
 
 install_packages() {
   sudo -v
