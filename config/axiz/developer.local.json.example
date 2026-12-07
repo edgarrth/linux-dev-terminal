@@ -11,6 +11,9 @@
     "editor.extra_plugins": "Lista de repositorios autor/plugin de confianza; [] no añade plugins. Se ejecuta código de terceros.",
     "editor.base_languages": "Lista de lenguajes comunes que se añade a los perfiles detectados; respeta la lista languages global.",
     "agents": "Claves admitidas: codex, claude, agy. command y resume son listas de argumentos literales. El primer argumento es un ejecutable en PATH. No usar cadenas de shell ni credenciales. Se conservan permisos de aprobación; plan en asesores.",
+    "agents.<agente>.api_env": "Variables que harían que esa CLI facture por API en lugar de usar la suscripción. axiz doctor avisa si están definidas, axiz agent advierte al abrir el agente y axiz consult las retira si consult.subscription_only es true.",
+    "consult.timeout": "Segundos máximos de una consulta con axiz consult (entero positivo).",
+    "consult.subscription_only": "true: axiz consult retira del entorno las variables api_env del proveedor para usar solo la sesión de suscripción de su CLI oficial; false: las conserva.",
     "projects": "Mapa de ruta del proyecto a override. Se combinan objetos, se reemplazan listas y null elimina una entrada. Las rutas y ambientes siguientes son ejemplos que deben existir para utilizarse.",
     "projects.<ruta>.conda": "none: sin activación gestionada; nombre o ruta absoluta de entorno existente: seleccionarlo; omitir: usar detección/selector. No se crea el entorno.",
     "projects.<ruta>.profiles": "Lista de perfiles existentes, combinables; [] usa lenguajes globales. Omitir para detectar por markers.",
@@ -214,6 +217,10 @@
         "--mode=plan"
       ]
     }
+  },
+  "consult": {
+    "timeout": 300,
+    "subscription_only": true
   },
   "projects": {
     "~/projects/credit-agent": {

@@ -1,8 +1,12 @@
 """Pruebas de configuración y ciclo de vida de Developer, sin servicios externos."""
 
+import contextlib
+import io
+
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -164,19 +168,115 @@ class DeveloperTests(unittest.TestCase):
     def test_consult_requires_approval_and_does_not_attach_repo(self):
         with (
             patch.object(dev.sys.stdin, 'isatty', return_value=False),
-            patch.object(dev.subprocess, 'call') as call,
+            patch.object(dev.subprocess, 'run') as run,
         ):
             with self.assertRaises(RuntimeError):
                 dev.consult('claude', 'Pregunta')
-            call.assert_not_called()
+            run.assert_not_called()
+        ok = subprocess.CompletedProcess([], 0, 'respuesta\n', '')
         with (
             patch.object(dev.shutil, 'which', return_value='/bin/claude'),
-            patch.object(dev.subprocess, 'call', return_value=0) as call,
+            patch.object(dev.subprocess, 'run', return_value=ok) as run,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(dev.consult('claude', 'Pregunta', True), 0)
+        self.assertIn('--no-session-persistence', run.call_args.args[0])
+        self.assertIn('mcp__*', run.call_args.args[0])
+        self.assertNotEqual(Path(run.call_args.kwargs['cwd']), Path.cwd())
+        self.assertEqual(run.call_args.kwargs['timeout'], 300)
+        self.assertEqual(out.getvalue(), 'respuesta\n')
+
+    def test_consult_uses_subscription_only(self):
+        ok = subprocess.CompletedProcess([], 0, '', '')
+        secrets = {
+            'ANTHROPIC_API_KEY': 'sk-test',
+            'CLAUDE_CODE_USE_BEDROCK': '1',
+            'PATH': os.environ['PATH'],
+        }
+        with (
+            patch.dict(dev.os.environ, secrets),
+            patch.object(dev.shutil, 'which', return_value='/bin/claude'),
+            patch.object(dev.subprocess, 'run', return_value=ok) as run,
         ):
             dev.consult('claude', 'Pregunta', True)
-            self.assertIn('--no-session-persistence', call.call_args.args[0])
-            self.assertIn('mcp__*', call.call_args.args[0])
-            self.assertNotEqual(Path(call.call_args.kwargs['cwd']), Path.cwd())
+            env = run.call_args.kwargs['env']
+            self.assertNotIn('ANTHROPIC_API_KEY', env)
+            self.assertNotIn('CLAUDE_CODE_USE_BEDROCK', env)
+            self.assertIn('PATH', env)
+            # Con subscription_only=false se conservan, y el timeout es configurable.
+            self.override({'consult': {'subscription_only': False, 'timeout': 30}})
+            dev.consult('claude', 'Pregunta', True)
+            self.assertEqual(run.call_args.kwargs['env']['ANTHROPIC_API_KEY'], 'sk-test')
+            self.assertEqual(run.call_args.kwargs['timeout'], 30)
+
+    def test_consult_reports_timeout_and_diagnoses_errors(self):
+        with (
+            patch.object(dev.shutil, 'which', return_value='/bin/agy'),
+            patch.object(dev.subprocess, 'run', side_effect=subprocess.TimeoutExpired('agy', 300)),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'consult.timeout'):
+                dev.consult('agy', 'Pregunta', True)
+        failed = subprocess.CompletedProcess(
+            [], 1, '', 'Error: usage limit reached for this period'
+        )
+        with (
+            patch.object(dev.shutil, 'which', return_value='/bin/claude'),
+            patch.object(dev.subprocess, 'run', return_value=failed),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(dev.consult('claude', 'Pregunta', True), 1)
+        self.assertIn('Límite de uso', err.getvalue())
+        self.assertIn('Sin sesión', dev.consult_hint('Not logged in · Please run /login'))
+        self.assertIn('conectividad', dev.consult_hint('getaddrinfo ENOTFOUND api.anthropic.com'))
+        self.assertEqual(dev.consult_hint('error desconocido'), '')
+
+    def test_auth_status_uses_official_cli_output(self):
+        def status(stdout, code=0):
+            return subprocess.CompletedProcess([], code, stdout, '')
+
+        cases = [
+            (
+                'claude',
+                status(
+                    '{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty"}'
+                ),
+                'suscripción',
+            ),
+            (
+                'claude',
+                status('{"loggedIn": true, "authMethod": "api_key", "apiProvider": "firstParty"}'),
+                'API',
+            ),
+            (
+                'claude',
+                status('{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "bedrock"}'),
+                'API',
+            ),
+            ('claude', status('{"loggedIn": false}'), 'sin sesión'),
+            ('codex', status('Logged in using ChatGPT'), 'suscripción'),
+            ('codex', status('Logged in using an API key - sk-***'), 'API'),
+            ('codex', status('Not logged in', 1), 'sin sesión'),
+        ]
+        for name, result, expected in cases:
+            with (
+                self.subTest(name=name, output=result.stdout),
+                patch.object(dev.shutil, 'which', return_value='/bin/' + name),
+                patch.object(dev.subprocess, 'run', return_value=result),
+            ):
+                self.assertEqual(dev.auth_status(name)[0], expected)
+        with patch.object(dev.shutil, 'which', return_value='/bin/agy'):
+            self.assertEqual(dev.auth_status('agy')[0], 'desconocido')
+
+    def test_agent_warns_but_keeps_api_variables(self):
+        with (
+            patch.dict(dev.os.environ, {'OPENAI_API_KEY': 'sk-test'}),
+            patch.object(dev.shutil, 'which', return_value='/bin/codex'),
+            patch.object(dev.subprocess, 'call', return_value=0) as call,
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            dev.agent('codex')
+        self.assertIn('OPENAI_API_KEY', err.getvalue())
+        self.assertNotIn('env', call.call_args.kwargs)
 
     def test_task_menu_does_not_run_without_confirmation(self):
         self.override(

@@ -43,16 +43,23 @@
   "agents": {
     "codex": {
       "command": ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"],
-      "resume": ["codex", "resume", "--last", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
+      "resume": ["codex", "resume", "--last", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"],
+      "api_env": ["OPENAI_API_KEY", "CODEX_API_KEY"]
     },
     "claude": {
       "command": ["claude", "--permission-mode", "plan"],
-      "resume": ["claude", "--continue", "--permission-mode", "plan"]
+      "resume": ["claude", "--continue", "--permission-mode", "plan"],
+      "api_env": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"]
     },
     "agy": {
       "command": ["agy", "--mode=plan"],
-      "resume": ["agy", "-c", "--mode=plan"]
+      "resume": ["agy", "-c", "--mode=plan"],
+      "api_env": ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
     }
+  },
+  "consult": {
+    "timeout": 300,
+    "subscription_only": true
   },
   "projects": {}
 }

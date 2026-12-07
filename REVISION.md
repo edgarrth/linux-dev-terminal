@@ -224,3 +224,18 @@ Todas las acciones del plan (§7) quedaron aplicadas en el árbol de trabajo (si
 **Pendiente (requiere red o decisión):**
 - Una instalación end-to-end real en contenedores Fedora: no fue posible por la red lenta hacia los mirrors de Fedora durante la revisión. El CI la cubre parcialmente.
 - Subir `VERSION` (los cambios de rutas y opciones justifican 1.4.0 o 2.0.0) al publicar la próxima release.
+
+## 9. Colaboración entre agentes y suscripciones (2026-12-06)
+
+Mejoras derivadas del análisis externo. Por decisión del usuario, no se crea un `AGENTS.md` global: Codex y Claude descubren sus skills sin esa regla.
+
+| Mejora | Estado | Implementación |
+|---|---|---|
+| Sesión de cada agente | ✅ | `axiz doctor` → sección "Agentes" con `claude auth status` y `codex login status`; `agy` no ofrece un comando de estado. Nunca lee archivos de credenciales. |
+| Evitar facturación por API | ✅ | `agents.<agente>.api_env` en `developer.json`: `doctor` avisa, `axiz agent` advierte y `axiz consult` retira esas variables (`consult.subscription_only`). |
+| Timeout de consultas | ✅ | `consult.timeout` (300 s por defecto). |
+| Diagnóstico de errores | ✅ | Pistas para sin sesión, límite de uso y conectividad. |
+| Contexto seleccionado | ➖ | No en AXiZ: ya lo cubre la skill personal `ask-models --file`. |
+| Validación real de las tres cuentas | ✅ | `axiz consult claude` y `axiz consult agy` respondieron `OK` (4 s y 14 s); `codex exec` en sandbox de solo lectura respondió `OK` (8 s). |
+
+En las skills personales, `validar-con-claude` ya no admite `ANTHROPIC_API_KEY`: su script retira esas variables. En `ask-models` (fuente del motor compartido con `audit-code`), la misma corrección debe aplicarse en `_engine/providers.py` y propagarse con `sync_engine.py`, para no desincronizar `engine-manifest.json`.

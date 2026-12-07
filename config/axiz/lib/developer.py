@@ -3,11 +3,12 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from .common import choose, ask, confirm, safe_arg
+from .common import ask, choose, clean, confirm, safe_arg
 
 CONFIG = Path(__file__).resolve().parents[1]
 AGENTS = ('codex', 'claude', 'agy')
@@ -274,13 +275,46 @@ def editor(path, prefix, theme, setup=False):
     return subprocess.call(wrapped([nvim, '-u', str(init), '.'], prefix), cwd=path, env=env)
 
 
+def api_variables(name, environ=None):
+    """Variables definidas que harían que la CLI del agente facture por API y no por suscripción."""
+    environ = os.environ if environ is None else environ
+    return [var for var in config()['agents'][name].get('api_env', []) if environ.get(var)]
+
+
 def agent(name, prefix='', resume=False):
     if name not in AGENTS:
         raise ValueError('Agente no reconocido.')
     command = config()['agents'][name]['resume' if resume else 'command']
     if not shutil.which(command[0]):
         raise RuntimeError(f'{command[0]} no instalado. Consulta el README.')
+    # Solo se advierte: el agente ejecuta comandos del proyecto, que pueden necesitar esas variables.
+    if found := api_variables(name):
+        print(
+            f'AVISO: {", ".join(found)} definida(s): {name} podría facturar por API.',
+            file=sys.stderr,
+        )
     return subprocess.call(wrapped([shutil.which(command[0]), *command[1:]], prefix))
+
+
+# Pistas para los fallos más comunes de una consulta: (patrón en la salida, recomendación).
+CONSULT_ERRORS = (
+    (
+        r'not logged in|log ?in|/login|unauthori[sz]ed|authenticat|\b401\b|invalid api key',
+        'Sin sesión válida: inicia sesión con la CLI oficial (claude auth login / abre agy) y repite.',
+    ),
+    (
+        r'usage limit|rate limit|quota|too many requests|\b429\b|limit reached',
+        'Límite de uso de la suscripción alcanzado: espera al reinicio del límite.',
+    ),
+    (
+        r'network|connection|econn|enotfound|etimedout|could not resolve|offline|dns',
+        'Sin conectividad con el proveedor: revisa la red (en Codex, aprueba la ejecución fuera del sandbox).',
+    ),
+)
+
+
+def consult_hint(output):
+    return next((hint for pattern, hint in CONSULT_ERRORS if re.search(pattern, output, re.I)), '')
 
 
 def consult(name, question, approved=False):
@@ -296,8 +330,8 @@ def consult(name, question, approved=False):
     prompt = (
         'Responde como asesor técnico. No modifiques archivos ni ejecutes comandos.\n' + question
     )
-    command = (
-        [
+    if name == 'claude':
+        command = [
             'claude',
             '-p',
             '--permission-mode',
@@ -309,13 +343,73 @@ def consult(name, question, approved=False):
             '--no-session-persistence',
             prompt,
         ]
-        if name == 'claude'
-        else ['agy', '--mode=plan', '-p', prompt]
-    )
+    else:
+        command = ['agy', '--mode=plan', '-p', prompt]
     if not shutil.which(command[0]):
         raise RuntimeError(f'{command[0]} no instalado.')
+    settings = config().get('consult', {})
+    env = dict(os.environ)
+    if settings.get('subscription_only', True):
+        # La consulta no ejecuta herramientas: retirar las variables de API solo afecta a la facturación.
+        for var in api_variables(name, env):
+            env.pop(var)
+    timeout = int(settings.get('timeout', 300))
     with tempfile.TemporaryDirectory(prefix='axiz-consult-') as folder:
-        return subprocess.call(command, cwd=folder)
+        try:
+            result = subprocess.run(
+                command,
+                cwd=folder,
+                env=env,
+                capture_output=True,
+                text=True,
+                errors='replace',
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(
+                f'{name} no respondió en {timeout} s (consult.timeout en developer.local.json).'
+            ) from None
+    print(result.stdout, end='')
+    if result.returncode:
+        output = clean(result.stderr or result.stdout)
+        print(output.strip()[-2000:], file=sys.stderr)
+        print(
+            f'AXiZ: {name} terminó con código {result.returncode}. {consult_hint(output)}'.rstrip(),
+            file=sys.stderr,
+        )
+    return result.returncode
+
+
+def auth_status(name):
+    """(modo, detalle) con el comando de estado oficial de la CLI; nunca lee archivos de credenciales."""
+    commands = {'claude': ['claude', 'auth', 'status'], 'codex': ['codex', 'login', 'status']}
+    if not shutil.which(name):
+        return 'no instalado', ''
+    if name not in commands:
+        return 'desconocido', 'la CLI no ofrece un comando de estado'
+    try:
+        result = subprocess.run(
+            commands[name], capture_output=True, text=True, errors='replace', timeout=15
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return 'desconocido', 'el comando de estado no respondió'
+    output = (result.stdout + result.stderr).strip()
+    if name == 'claude':
+        try:
+            data = json.loads(result.stdout)
+        except ValueError:
+            return 'desconocido', clean(output)[:120]
+        if not data.get('loggedIn'):
+            return 'sin sesión', 'claude auth login'
+        method, provider = data.get('authMethod', ''), data.get('apiProvider', '')
+        if method == 'claude.ai' and provider in ('', 'firstParty'):
+            return 'suscripción', 'claude.ai'
+        return 'API', f'{method} {provider}'.strip()
+    if result.returncode:
+        return 'sin sesión', 'codex login'
+    if 'chatgpt' in output.lower():
+        return 'suscripción', clean(output.splitlines()[0])
+    return 'API', clean(output.splitlines()[0]) if output else ''
 
 
 def task_menu(kind, path, prefix):

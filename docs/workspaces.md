@@ -100,9 +100,28 @@ axiz consult claude '¿Cómo se puede verificar la idempotencia de un endpoint?'
 axiz consult agy '¿Qué alternativa evita duplicar una transacción?'
 ```
 
-Se solicita confirmación antes de enviar la pregunta. En una ejecución no interactiva, `--allow-send` solo se utiliza si el usuario ya autorizó el envío. Las consultas se ejecutan desde un directorio temporal, sin adjuntar automáticamente archivos del repositorio; Claude deshabilita las herramientas incorporadas y MCP para esta operación. El modo plan y las consultas no constituyen un sandbox de sistema operativo. No se transfieren código restringido, datos de clientes ni credenciales a proveedores no autorizados.
+Antes de enviar la pregunta se pide confirmación. En una ejecución no interactiva (por ejemplo, cuando Codex invoca el comando), `--allow-send` solo se usa si el usuario ya autorizó el envío. Desde el sandbox `workspace-write` de Codex, la consulta necesita red y escribir en el home, así que Codex pide aprobar su ejecución fuera del sandbox: esa aprobación es la autorización. La consulta se ejecuta desde un directorio temporal, solo con la pregunta, sin adjuntar archivos del repositorio. Claude deshabilita las herramientas incorporadas y MCP para esta operación. Ni el modo plan ni la consulta son un sandbox del sistema operativo. No se envían código restringido, datos de clientes ni credenciales a proveedores no autorizados.
 
-En los repositorios de trabajo se utiliza `AGENTS.md` como fuente común de instrucciones. Se requiere una versión de cada cliente que reconozca ese archivo; en Claude se verifica la sección de instrucciones de proyecto de `/config` y la ausencia de un `CLAUDE.md` aplicable. AXiZ no crea ni modifica archivos de instrucciones en los proyectos.
+La respuesta tiene un límite de tiempo (`consult.timeout`, 300 s por defecto, en `developer.local.json`). Si la CLI falla, AXiZ muestra su mensaje y una pista para los casos habituales: sin sesión, límite de uso de la suscripción o sin conectividad.
+
+### Suscripciones y facturación
+
+AXiZ solo lanza las CLIs oficiales con la sesión que iniciaste en cada una; nunca lee, copia ni transmite tokens. Algunas variables de entorno hacen que una CLI facture por API en lugar de usar tu suscripción, por ejemplo `ANTHROPIC_API_KEY` en Claude Code. La lista de cada agente está en `agents.<agente>.api_env` de `developer.json`.
+
+- `axiz doctor` muestra el estado de sesión que informa cada CLI (`claude auth status`, `codex login status`; `agy` no ofrece un comando equivalente) y avisa si alguna de esas variables está definida.
+- `axiz consult` las retira del entorno de la consulta mientras `consult.subscription_only` sea `true`. Es seguro porque la consulta no ejecuta herramientas.
+- `axiz agent` y los atajos F1–F3 solo advierten, sin retirarlas, porque el agente ejecuta comandos del proyecto que pueden necesitarlas (por ejemplo, las pruebas de una aplicación de IA).
+
+Para comprobar la comunicación real con cada cuenta (consume una mínima parte de la cuota):
+
+```bash
+axiz consult claude 'Responde solo: OK'
+axiz consult agy 'Responde solo: OK'
+```
+
+### Instrucciones y skills de los agentes
+
+`axiz consult` es deliberadamente mínimo: solo envía una pregunta. Para delegación entre agentes, adjuntos seleccionados, sesiones o validaciones con veredicto, usa las skills personales de cada cliente (por ejemplo, en `~/.codex/skills/`), que viven fuera de los repositorios. AXiZ no crea ni modifica archivos de instrucciones ni skills en los proyectos.
 
 ### Agent Deck y trabajo en paralelo
 

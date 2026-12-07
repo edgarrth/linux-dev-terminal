@@ -78,7 +78,7 @@ MANAGED = (
 # Clientes opcionales que AXiZ usa si existen, pero no instala (no están en DNF o son de terceros).
 EXTERNAL = (
     'docker', 'terraform', 'tofu', 'taws', 'stern', 'mongosh', 'vi-mongo', 'websocat', 'hurl', 'k6',
-    'watchexec', 'tflint', 'promptfoo', 'mlflow', 'tensorboard', 'nvidia-smi', 'codex', 'claude', 'agy',
+    'watchexec', 'tflint', 'promptfoo', 'mlflow', 'tensorboard', 'nvidia-smi',
     'agent-deck', 'conda', 'mise', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff',
     'basedpyright', 'gitleaks', 'trivy',
 )  # fmt: skip
@@ -250,9 +250,24 @@ def doctor():
         for tool in tools:
             path = shutil.which(tool)
             print(f'  {"OK" if path else "--":2}  {tool:12} {path or "no disponible"}')
+    agents_report()
     print('\nConda:', developer.conda_exe() or 'no disponible')
     print('IDE: axiz ide setup (Neovim >= 0.11.2).')
     return 1 if any(not shutil.which(tool) for tool in CORE) else 0
+
+
+def agents_report():
+    """Sesión de cada agente según su CLI oficial y variables que activarían la facturación por API."""
+    print('\nAgentes de programación (estado según la CLI oficial; AXiZ no lee credenciales)')
+    for name in developer.AGENTS:
+        mode, detail = developer.auth_status(name)
+        print(
+            f'  {"OK" if mode == "suscripción" else "--":2}  {name:12} {mode}{f" ({detail})" if detail else ""}'
+        )
+        for var in developer.api_variables(name):
+            print(
+                f'  AVISO  {var} definida: {name} podría facturar por API en lugar de la suscripción.'
+            )
 
 
 def version():

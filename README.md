@@ -76,7 +76,7 @@ axiz doctor
 axiz home
 ```
 
-`axiz doctor` separa las herramientas **base** (requeridas), las **instaladas por AXiZ** y las **externas** (opcionales, que AXiZ usa si existen). Selecciona **JetBrainsMono Nerd Font Mono** en tu emulador de terminal; en WSL, el perfil de Windows Terminal ya la usa. Si algo no se aplicó, el `LEEME.txt` de la carpeta de respaldo que indica el instalador explica cómo completarlo.
+`axiz doctor` separa las herramientas **base** (requeridas), las **instaladas por AXiZ** y las **externas** (opcionales, que AXiZ usa si existen). También muestra si cada agente usa tu **suscripción** y avisa si hay variables de entorno que lo harían facturar por API. Selecciona **JetBrainsMono Nerd Font Mono** en tu emulador de terminal; en WSL, el perfil de Windows Terminal ya la usa. Si algo no se aplicó, el `LEEME.txt` de la carpeta de respaldo que indica el instalador explica cómo completarlo.
 
 ### IDE y agentes de programación
 
@@ -88,7 +88,7 @@ axiz ide setup
 
 Al abrirlo por primera vez, revisa `:Lazy`, `:Mason` y `:checkhealth`. Los datos del editor se aíslan con `NVIM_APPNAME=axiz-nvim`, así que `~/.config/nvim` no se modifica. Neovim 0.11.2 o posterior es necesario para LazyVim.
 
-Los agentes se instalan y autentican con sus distribuciones oficiales; AXiZ solo los lanza y no toca sus credenciales:
+Los agentes se instalan y autentican con sus distribuciones oficiales, con tu suscripción. AXiZ solo los lanza y no lee ni toca sus credenciales:
 
 | Cliente | Referencia | Verificación |
 | --- | --- | --- |
@@ -164,11 +164,11 @@ Ocultar un agente no lo detiene: su panel se mueve a otra ventana. Para volver a
 | --- | --- |
 | `axiz` | Menú de workspaces y Settings. |
 | `axiz home` · `axiz banner` · `axiz info [--full]` | Bienvenida, logo e inventario de herramientas. |
-| `axiz doctor` | Herramientas base, instaladas por AXiZ y externas. |
+| `axiz doctor` | Herramientas base, instaladas por AXiZ y externas; sesión de cada agente. |
 | `axiz <workspace> [dir] [--detached]` | Abrir o recuperar un workspace (tabla anterior). |
 | `axiz ide setup` · `axiz ide open` | Preparar o abrir el IDE aislado. |
 | `axiz agent codex\|claude\|agy [--resume]` | Mostrar, ocultar o recuperar un agente. |
-| `axiz consult claude\|agy 'pregunta'` | Consulta puntual, con confirmación y sin adjuntar archivos. |
+| `axiz consult claude\|agy 'pregunta'` | Consulta puntual con confirmación, solo con la suscripción, con límite de tiempo y sin adjuntar archivos. |
 | `axiz worktree` | Listar y crear worktrees de Git. |
 | `axiz delta [args de git]` | `git diff` con Delta y configuración aislada. |
 | `axiz sessions` | Sesiones tmux del tema activo. |
@@ -261,6 +261,7 @@ El rollback comprueba los hashes de cada archivo y se detiene si encuentra cambi
 - **Secretos:** evita ponerlos en argumentos, URLs, historial, ejemplos o Git. Los inspectores ocultan ciertos campos, pero no son un sistema DLP: los logs, ConfigMaps y respuestas de los agentes pueden contener datos sensibles.
 - **Historial y entorno:** Atuin se configura sin sincronización y respeta una integración personal existente. direnv solo se activa por preferencia y exige `direnv allow` en cada proyecto.
 - **Agentes:** los comandos de shell, los editores y los agentes conservan sus propios mecanismos de aprobación. El modo plan no es un sandbox del sistema operativo.
+- **Suscripciones:** AXiZ usa solo las sesiones de las CLIs oficiales. No gestiona tokens ni ofrece inferencia a terceros. `axiz consult` descarta las variables de API key y `axiz doctor` avisa si existen (ver [Suscripciones y facturación](docs/workspaces.md#suscripciones-y-facturación)).
 
 ## Documentación adicional
 
