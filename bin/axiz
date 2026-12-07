@@ -72,13 +72,13 @@ CORE = ('zsh', 'starship', 'eza', 'bat', 'fzf', 'zoxide', 'rg', 'fd', 'fastfetch
 MANAGED = (
     'lazygit', 'atuin', 'nvim', 'tree-sitter', 'yazi', 'delta', 'direnv', 'jq', 'yq', 'gh', 'glow',
     'hyperfine', 'tldr', 'gum', 'lazydocker', 'k9s', 'helm', 'aws', 'kubectl', 'ncdu', 'lnav', 'psql',
-    'mysql', 'redis-cli', 'kcat', 'grpcurl', 'http', 'nvtop', 'uv', 'task', 'shellcheck', 'shfmt',
+    'mysql', 'redis-cli', 'kcat', 'grpcurl', 'http', 'nvtop', 'uv', 'task', 'shellcheck',
     'harlequin', 'posting', 'hf', 'pgcli', 'mycli',
 )  # fmt: skip
 # Clientes opcionales que AXiZ usa si existen, pero no instala (no están en DNF o son de terceros).
 EXTERNAL = (
     'docker', 'terraform', 'tofu', 'taws', 'stern', 'mongosh', 'vi-mongo', 'websocat', 'hurl', 'k6',
-    'watchexec', 'tflint', 'promptfoo', 'mlflow', 'tensorboard', 'nvidia-smi',
+    'watchexec', 'tflint', 'shfmt', 'promptfoo', 'mlflow', 'tensorboard', 'nvidia-smi',
     'agent-deck', 'conda', 'mise', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff',
     'basedpyright', 'gitleaks', 'trivy',
 )  # fmt: skip
