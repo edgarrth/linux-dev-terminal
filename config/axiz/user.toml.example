@@ -8,6 +8,9 @@ system_info = true
 shortcuts = true
 # true: registrar Alt+0..8 y Alt+M en Zsh; false: no registrar esos widgets.
 hotkeys = true
+# true: alias y funciones de terminal (gt:, dk:, kc:...) de commands.zsh; false: no cargarlos.
+# El instalador pregunta y guarda aquí la respuesta (o usa --aliases / --no-aliases).
+aliases = false
 # true: integración de historial local Atuin si está disponible; false: fzf.
 atuin = true
 # true: habilitar hook direnv si existe (requiere direnv allow por proyecto);

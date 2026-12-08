@@ -98,6 +98,21 @@ def migrate_preferences(config_dir):
             print(f'Preferencia migrada: {target}', file=sys.stderr)
 
 
+def set_preference(config_dir, key, value):
+    """Guarda `key = true|false` en user.toml conservando el resto del archivo del usuario."""
+    path = config_dir / 'axiz/user.toml'
+    path = path.resolve() if path.exists() else path
+    text = path.read_text(encoding='utf-8') if path.is_file() else ''
+    line = f'{key} = {"true" if value else "false"}'
+    pattern = rf'(?m)^[ \t]*{re.escape(key)}[ \t]*=.*$'
+    if re.search(pattern, text):
+        text = re.sub(pattern, line, text, count=1)
+    else:
+        text += ('\n' if text and not text.endswith('\n') else '') + line + '\n'
+    tomllib.loads(text)  # No se escribe un user.toml inválido.
+    atomic_write(path, text.encode('utf-8'), 0o600)
+
+
 def validate(resource):
     content = resource.read_bytes()
     if resource.suffix == '.toml':
@@ -122,7 +137,9 @@ def resource_files(source):
             yield relative, validate(resource)
 
 
-def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_bins=None):
+def configure(
+    config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_bins=None, aliases=None
+):
     config_dir = config_dir.absolute()
     repo = resources_dir.parent
     bin_dir = (bin_dir or Path.home() / '.local/bin').absolute()
@@ -141,12 +158,14 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
     updated = updated_zshrc(
         target.read_text(encoding='utf-8') if target.exists() else '', config_dir
     )
-    shell = (resources_dir / 'zsh/shell.zsh').read_bytes()
-    aliases = (resources_dir / 'zsh/aliases.zsh').read_bytes()
+    # Archivos de shell (shell.zsh, env.zsh, commands.zsh, dk-clean.sh...) en la raíz de AXIZ_DIR.
+    shell_files = sorted((resources_dir / 'zsh').glob('*.*sh'))
     cli = validate(repo / 'bin/axiz')
     # Valida antes de reemplazar cualquier archivo del usuario.
-    for script in (updated.encode(), shell, aliases):
-        subprocess.run(['/usr/bin/zsh', '-n'], input=script, check=True)
+    subprocess.run(['/usr/bin/zsh', '-n'], input=updated.encode(), check=True)
+    for script in shell_files:
+        interpreter = '/usr/bin/zsh' if script.suffix == '.zsh' else '/usr/bin/bash'
+        subprocess.run([interpreter, '-n', str(script)], check=True)
     launcher_data = (
         '#!/usr/bin/env bash\n'
         + LAUNCHER_MARK.decode()
@@ -156,8 +175,10 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
     ).encode()
     # (destino, contenido, nombre del respaldo, modo si el archivo es nuevo)
     changes = [
-        (config_dir / 'aliases.zsh', aliases, 'aliases.zsh.before', 0o600),
-        (config_dir / 'shell.zsh', shell, 'shell.zsh.before', 0o600),
+        (config_dir / script.name, script.read_bytes(), f'{script.name}.before', 0o600)
+        for script in shell_files
+    ]
+    changes += [
         (config_dir / 'axiz/cli.py', cli, 'axiz-cli.before', 0o600),
         (config_dir / 'VERSION', (repo / 'VERSION').read_bytes(), 'version.before', 0o600),
     ]
@@ -226,6 +247,8 @@ def configure(config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_
         0o600,
     )
     migrate_preferences(config_dir)
+    if aliases is not None:
+        set_preference(config_dir, 'aliases', aliases)
     print(json.dumps({'zshrc': str(zshrc), 'changed': len(manifest['files'])}, ensure_ascii=False))
 
 
@@ -237,6 +260,9 @@ def main():
     parser.add_argument('--zshrc', type=Path)
     parser.add_argument('--bin-dir', type=Path)
     parser.add_argument('--extra-bins', type=Path)
+    parser.add_argument(
+        '--aliases', choices=['0', '1'], help='Activar alias de terminal (1) o no (0)'
+    )
     args = parser.parse_args()
     configure(
         args.config_dir,
@@ -245,6 +271,7 @@ def main():
         args.zshrc or zshrc_path(),
         args.bin_dir,
         args.extra_bins,
+        None if args.aliases is None else args.aliases == '1',
     )
 
 

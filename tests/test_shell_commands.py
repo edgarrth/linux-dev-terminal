@@ -1,0 +1,151 @@
+"""Alias, funciones y variables de terminal (commands.zsh, env.zsh, dk-clean.sh) con Zsh real.
+
+Las herramientas externas (docker, kubectl...) se simulan con scripts que registran sus argumentos.
+"""
+
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ZSH = ROOT / 'config/zsh'
+
+
+@unittest.skipUnless(shutil.which('zsh'), 'requiere zsh')
+class ShellCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.bin = self.home / 'fakebin'
+        self.bin.mkdir()
+        for tool in ('docker', 'kubectl', 'minikube'):
+            fake = self.bin / tool
+            # kubectl get nodes devuelve dos nodos; el resto solo registra sus argumentos.
+            fake.write_text(
+                '#!/bin/sh\n'
+                f'echo "{tool} $*" >>"$HOME/calls"\n'
+                'case "$*" in "get nodes -l"*) printf "node/a\\nnode/b\\n" ;; esac\n'
+            )
+            fake.chmod(0o755)
+
+    def zsh(self, script, env=None):
+        """Ejecuta script en una Zsh limpia con commands.zsh y env.zsh cargados."""
+        env = {
+            'HOME': str(self.home),
+            'PATH': f'{self.bin}:/usr/bin:/bin',
+            'AXIZ_DIR': str(ZSH),
+            **(env or {}),
+        }
+        prelude = f'source {ZSH}/env.zsh; source {ZSH}/commands.zsh\n'
+        return subprocess.run(
+            ['zsh', '-f', '-c', prelude + script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def calls(self):
+        return (self.home / 'calls').read_text().splitlines()
+
+    def test_aliases_loaded_without_personal_or_compose_entries(self):
+        result = self.zsh('alias')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        names = {line.split('=', 1)[0] for line in result.stdout.splitlines()}
+        self.assertTrue({'gt:st', 'dk:wipe', 'kc:g:pd', 'cx:rs:lt', 'kk:ls'} <= names)
+        # Servicios Compose, rutas personales y devmux quedan fuera; WSL solo dentro de WSL.
+        excluded = {'pg:up', 'rd:dw', 'mg:up', 'kk:up', 'wd:dt', 'cd:ev', 'tm:dev', 'fd:open'}
+        self.assertFalse(excluded & names)
+        self.assertIn('fd:open', self.zsh('alias', {'WSL_DISTRO_NAME': 'x'}).stdout)
+
+    def test_repository_files_have_no_personal_data(self):
+        for path in ZSH.iterdir():
+            text = path.read_text()
+            for value in ('/mnt/', 'edgar', 'Documentos', 'userpoc', 'envs/general'):
+                self.assertNotIn(value, text, f'{path.name} contiene {value}')
+
+    def test_env_defaults_respect_existing_values(self):
+        out = self.zsh('print -r -- "$WORKSPACE_DIR|$DATASETS_PATH|$K3D_FIX_DNS|$EDITOR"')
+        self.assertEqual(out.stdout.strip(), f'{self.home}/Workspace|{self.home}/Datasets|1|nvim')
+        out = self.zsh('print -r -- "$WORKSPACE_DIR"', {'WORKSPACE_DIR': '/srv/ws'})
+        self.assertEqual(out.stdout.strip(), '/srv/ws')
+
+    def test_functions_validate_arguments_and_call_tools(self):
+        self.assertEqual(self.zsh('dk_build').returncode, 2)
+        self.assertEqual(self.zsh('kc_exec').returncode, 2)
+        result = self.zsh(
+            'dk_build app:1 && kc_exec api && kc_cordon role=db && kc_set_namespace dev'
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.calls(),
+            [
+                'docker build -t app:1 -f Dockerfile .',
+                'kubectl exec -it api -- /bin/sh',
+                'kubectl get nodes -l role=db -o name',
+                'kubectl cordon node/a node/b',
+                'kubectl config set-context --current --namespace=dev',
+            ],
+        )
+
+    def test_unzip_workspace_keeps_hidden_entries_and_enters_folder(self):
+        downloads = self.home / 'Downloads'
+        downloads.mkdir()
+        with zipfile.ZipFile(downloads / 'agent-skills-v1.21.0.zip', 'w') as archive:
+            archive.writestr('agent-skills/README.md', 'nuevo')
+            archive.writestr('agent-skills/.git/HEAD', 'del zip')
+        target = self.home / 'Workspace/Agentes/agent-skills'
+        (target / '.git').mkdir(parents=True)
+        (target / '.git/HEAD').write_text('local')
+        (target / 'viejo.txt').write_text('x')
+        result = self.zsh('fd_unzip_workspace agent-skills-v1.21.0 Agentes && pwd')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], str(target))
+        self.assertEqual((target / 'README.md').read_text(), 'nuevo')
+        self.assertEqual((target / '.git/HEAD').read_text(), 'local')
+        self.assertFalse((target / 'viejo.txt').exists())
+        self.assertEqual(self.zsh('fd_unzip_workspace x ../fuera').returncode, 1)
+
+    def interactive(self, flags):
+        """Zsh interactiva con un ~/.zshrc personal y el bloque de AXiZ al final, como al instalar."""
+        launcher = self.home / '.local/bin/axiz'
+        launcher.parent.mkdir(parents=True)
+        launcher.write_text(f'#!/bin/sh\n[ "$1" = _flags ] && echo "{flags}"\nexit 0\n')
+        launcher.chmod(0o755)
+        (self.home / '.zshrc').write_text(
+            "alias gt:st='echo mio'\n"
+            'dk_build() { echo mia; }\n'
+            f'export AXIZ_DIR={ZSH}\n'
+            'source "$AXIZ_DIR/shell.zsh"\n'
+        )
+        env = {
+            'HOME': str(self.home),
+            'ZDOTDIR': str(self.home),
+            'PATH': f'{self.bin}:/usr/bin:/bin',
+        }
+        script = 'print -r -- "$aliases[gt:st]|$aliases[gt:df]|$(dk_build)|$+functions[kc_exec]"'
+        result = subprocess.run(
+            ['zsh', '-i', '-c', script], env=env, capture_output=True, text=True, timeout=30
+        )
+        return result.stdout.strip().splitlines()[-1]
+
+    def test_existing_aliases_and_functions_take_precedence(self):
+        self.assertEqual(self.interactive('aliases'), 'echo mio|git diff|mia|1')
+
+    def test_aliases_not_loaded_unless_chosen(self):
+        self.assertEqual(self.interactive(''), 'echo mio||mia|0')
+
+    def test_dk_clean_requires_subcommand(self):
+        result = subprocess.run(
+            ['bash', str(ZSH / 'dk-clean.sh')], capture_output=True, text=True, timeout=30
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('wipe|system|deep', result.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

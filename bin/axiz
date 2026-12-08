@@ -82,7 +82,7 @@ EXTERNAL = (
     'agent-deck', 'conda', 'mise', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff',
     'basedpyright', 'gitleaks', 'trivy',
 )  # fmt: skip
-FLAGS = ('atuin', 'direnv', 'hotkeys')
+FLAGS = ('aliases', 'atuin', 'direnv', 'hotkeys')
 
 
 def run_inspector(name):

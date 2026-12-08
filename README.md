@@ -45,6 +45,7 @@ bash install.sh --with-clients
 | `--with-clients` | Añade Harlequin, Posting, Hugging Face CLI, pgcli y mycli en entornos aislados de `uv`. Recomendada si usas bases de datos, APIs o Hugging Face. |
 | `--minimal` | Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd, Fastfetch, tmux y btop. Los workspaces siguen disponibles, pero faltarán clientes. |
 | `--keep-shell` | Conserva tu shell de inicio; Zsh se abre con `zsh`. |
+| `--aliases` / `--no-aliases` | Activa o no los alias de terminal sin preguntar (ver [Alias de terminal](#alias-de-terminal)). |
 | `--skip-windows` | Solo WSL: no modifica Windows (el perfil queda listo para aplicarlo a mano). |
 
 Qué instala:
@@ -126,6 +127,23 @@ Al abrir una Zsh interactiva (fuera de tmux y SSH) se muestra Home: el logo AXiZ
 | Ctrl+T / Alt+C | fzf | Buscar archivos / directorios. |
 
 Se añaden `ll`, `la` y `lt` (eza), `bat` y `z`/`zi` (zoxide) sin reemplazar tus alias. Los atajos Alt se pueden desactivar en `user.toml`.
+
+#### Alias de terminal
+
+Son opcionales: el instalador pregunta al inicio si quieres activarlos (por defecto, no) y guarda la respuesta como `aliases = true|false` en `user.toml`. Al reinstalar se conserva tu elección; `--aliases` o `--no-aliases` la cambian, o puedes editar `user.toml` y abrir una Zsh nueva. Si ya tienes un alias o una función con el mismo nombre (por ejemplo, en `~/.zshrc`), se conserva el tuyo.
+
+| Prefijo | Herramienta | Ejemplos |
+| --- | --- | --- |
+| `fd:` · `tm:` | Sistema y tmux | `fd:al [texto]` lista los alias; `fd:doctor`, `fd:ports`, `fd:uz <zip> <carpeta>`. |
+| `gt:` · `jv:` · `mv:` · `sb:` | Git, Java, Maven y Spring Boot | `gt:st`, `gt:df:st`, `jv:al` (elige JDK y ajusta `JAVA_HOME`), `mv:ci`. |
+| `dk:` | Docker | `dk:ps`, `dk:b <imagen:tag>`, `dk:deep:dry` (simula la limpieza completa antes de `dk:deep`). |
+| `kc:` · `hm:` · `mk:` · `k3:` | Kubernetes, Helm, Minikube y k3d | `kc:g:pd`, `kc:c:sc <namespace>`, `kc:ex <pod>`, `mk:dk`. |
+| `kk:` | Kafka (`$KAFKA_HOME/bin`) | `kk:ls`, `kk:cs <topic>`. |
+| `aws:` · `tf:` · `ps:` | AWS, Terraform y pass | `aws:who`, `tf:pn`. `tf:ap` y `tf:dt` no piden confirmación. |
+| `py` · `cd:` · `jp:` · `ts:` · `ol:` | Python, Conda, Jupyter, TensorFlow y Ollama | `cd:at <env>`, `jp:lab`, `ol:ls`. |
+| `cx:` · `cl:` · `ag:` | Codex, Claude Code y Antigravity | `cx:rs:lt`, `cl:pn`, `ag:rs:lt`. |
+
+La lista completa está en `config/zsh/commands.zsh`. Aparte de los alias y siempre activo, `env.zsh` define valores genéricos (`WORKSPACE_DIR`, `DATASETS_PATH`, `JAVA_HOME`, `EDITOR`) y carga nvm y Conda si existen; respeta los valores que ya tengas. Las rutas personales, como las unidades de Windows, se exportan en tu `~/.zshrc`.
 
 ### Workspaces
 

@@ -11,6 +11,7 @@ AX_SKIP_WINDOWS=0
 AX_KEEP_SHELL=0
 AX_MINIMAL=0
 AX_WITH_CLIENTS=0
+AX_ALIASES='' # 1/0 con --aliases/--no-aliases; vacío: preguntar
 
 # Estado compartido por los módulos de scripts/ (MAYÚSCULAS = compartido; minúsculas = local).
 AX_WARNINGS=0
@@ -26,6 +27,7 @@ AX_ZSHRC=''
 AX_FONTS_READY=0
 AX_FONT_STATUS='pendiente'
 AX_SHELL_STATUS='sin cambios'
+AX_ALIASES_STATUS='sin cambios'
 AX_WINDOWS_STATUS='no aplica (sin WSL)'
 
 usage() {
@@ -41,6 +43,8 @@ Opciones:
   --minimal       Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd,
                   Fastfetch, tmux y btop.
   --keep-shell    Conserva la shell de inicio de sesion; Zsh se abre con: zsh
+  --aliases       Instala los alias y funciones de terminal (gt:, dk:, kc:...) sin preguntar.
+  --no-aliases    No los instala (o los desactiva si ya estaban) sin preguntar.
   --skip-windows  En WSL, no modifica Windows (deja el perfil para instalarlo a mano).
   -h, --help      Muestra esta ayuda y termina sin modificar nada.
 
@@ -87,6 +91,8 @@ for arg in "$@"; do
     --keep-shell) AX_KEEP_SHELL=1 ;;
     --minimal) AX_MINIMAL=1 ;;
     --with-clients) AX_WITH_CLIENTS=1 ;;
+    --aliases) AX_ALIASES=1 ;;
+    --no-aliases) AX_ALIASES=0 ;;
     -h | --help)
       usage
       exit 0
@@ -98,6 +104,7 @@ done
 trap cleanup EXIT
 trap 'on_error "$LINENO"' ERR
 verify_environment
+choose_aliases
 prepare_backup
 info "Axiz Dev $AX_VERSION | ${PRETTY_NAME:-Fedora} | usuario: $AX_USER"
 printf 'Respaldos: %s\n' "$AX_BACKUP"

@@ -39,7 +39,7 @@ axiz-dev-terminal/
 ├── config/
 │   ├── axiz/                  # Preferencias por defecto, ejemplos, banner y lib/ (módulos Python)
 │   ├── nvim/                  # IDE (LazyVim aislado con NVIM_APPNAME=axiz-nvim)
-│   ├── zsh/                   # shell.zsh y aliases.zsh
+│   ├── zsh/                   # shell.zsh, aliases.zsh, env.zsh, commands.zsh y dk-clean.sh
 │   ├── atuin/ delta/ fastfetch/  # Configuración nativa que se instala tal cual
 │   ├── windows/               # Solo WSL: plantilla de perfil, esquemas y script de fuentes
 │   └── versions.sh            # Versiones y SHA-256 de las descargas de GitHub
