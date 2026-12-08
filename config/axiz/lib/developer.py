@@ -11,7 +11,9 @@ import tempfile
 from .common import ask, choose, clean, confirm, safe_arg
 
 CONFIG = Path(__file__).resolve().parents[1]
-AGENTS = ('codex', 'claude', 'agy')
+AGENTS = ('codex', 'claude', 'agy', 'kiro')
+# Atajos F1–F3 por rol: el agente de cada puesto se lee de roles en developer.json.
+SLOTS = ('main', 'advisor1', 'advisor2')
 
 
 def config():
@@ -281,26 +283,71 @@ def api_variables(name, environ=None):
     return [var for var in config()['agents'][name].get('api_env', []) if environ.get(var)]
 
 
+def roles(data=None):
+    """(principal, asesores) validados. Un agente que no aparece en roles queda desactivado."""
+    data = config() if data is None else data
+    settings = data.get('roles', {})
+    main, advisors = settings.get('main'), settings.get('advisors', [])
+    if main not in AGENTS:
+        raise ValueError(f'roles.main debe ser uno de: {", ".join(AGENTS)}.')
+    if not isinstance(advisors, list) or len(advisors) > 2:
+        raise ValueError('roles.advisors debe ser una lista de hasta 2 agentes.')
+    for name in advisors:
+        if name not in AGENTS or name == main or advisors.count(name) > 1:
+            raise ValueError(
+                f'roles.advisors: {name!r} no existe, está repetido o ya es el principal.'
+            )
+    return main, advisors
+
+
+def role(name, data=None):
+    """'main' o 'advisor'; error si el agente está desactivado."""
+    main, advisors = roles(data)
+    if name == main:
+        return 'main'
+    if name in advisors:
+        return 'advisor'
+    raise RuntimeError(f'{name} está desactivado; actívalo en roles de developer.local.json.')
+
+
+def slot_agent(slot, data=None):
+    """Agente asignado a un puesto de SLOTS (F1 principal, F2 y F3 asesores)."""
+    main, advisors = roles(data)
+    if slot == 'main':
+        return main
+    index = SLOTS.index(slot) - 1
+    if index >= len(advisors):
+        raise RuntimeError('No hay asesor en ese puesto; revisa roles.advisors.')
+    return advisors[index]
+
+
+def command(name, resume=False, data=None):
+    """argv del agente: comando base (o de reanudación) más los argumentos de su rol."""
+    data = config() if data is None else data
+    settings = data['agents'][name]
+    return [*settings['resume' if resume else 'command'], *settings.get(role(name, data), [])]
+
+
 def agent(name, prefix='', resume=False):
     if name not in AGENTS:
         raise ValueError('Agente no reconocido.')
-    command = config()['agents'][name]['resume' if resume else 'command']
-    if not shutil.which(command[0]):
-        raise RuntimeError(f'{command[0]} no instalado. Consulta el README.')
+    argv = command(name, resume)
+    if not shutil.which(argv[0]):
+        raise RuntimeError(f'{argv[0]} no instalado. Consulta el README.')
     # Solo se advierte: el agente ejecuta comandos del proyecto, que pueden necesitar esas variables.
     if found := api_variables(name):
         print(
             f'AVISO: {", ".join(found)} definida(s): {name} podría facturar por API.',
             file=sys.stderr,
         )
-    return subprocess.call(wrapped([shutil.which(command[0]), *command[1:]], prefix))
+    return subprocess.call(wrapped([shutil.which(argv[0]), *argv[1:]], prefix))
 
 
 # Pistas para los fallos más comunes de una consulta: (patrón en la salida, recomendación).
 CONSULT_ERRORS = (
     (
         r'not logged in|log ?in|sign ?in|/login|unauthori[sz]ed|authenticat|\b401\b|invalid api key',
-        'Sin sesión válida: inicia sesión con la CLI oficial (claude auth login / abre agy) y repite.',
+        'Sin sesión válida: inicia sesión con la CLI oficial del asesor (ver axiz doctor) y repite.',
     ),
     (
         r'usage limit|rate limit|quota|too many requests|\b429\b|limit reached',
@@ -318,8 +365,11 @@ def consult_hint(output):
 
 
 def consult(name, question, approved=False):
-    if name not in ('claude', 'agy') or not question.strip():
-        raise ValueError('Indica claude o agy y una pregunta no vacía.')
+    if name not in AGENTS or not question.strip():
+        raise ValueError('Indica un asesor y una pregunta no vacía.')
+    data = config()
+    if role(name, data) != 'advisor':
+        raise RuntimeError(f'{name} es el agente principal; solo se consulta a roles.advisors.')
     if not approved:
         if not sys.stdin.isatty() or not confirm(
             f'Enviar esta pregunta a {name}: {question[:160]}'
@@ -330,24 +380,10 @@ def consult(name, question, approved=False):
     prompt = (
         'Responde como asesor técnico. No modifiques archivos ni ejecutes comandos.\n' + question
     )
-    if name == 'claude':
-        command = [
-            'claude',
-            '-p',
-            '--permission-mode',
-            'plan',
-            '--tools',
-            '',
-            '--disallowedTools',
-            'mcp__*',
-            '--no-session-persistence',
-            prompt,
-        ]
-    else:
-        command = ['agy', '--mode=plan', '-p', prompt]
-    if not shutil.which(command[0]):
-        raise RuntimeError(f'{command[0]} no instalado.')
-    settings = config().get('consult', {})
+    argv = [*data['agents'][name]['consult'], prompt]
+    if not shutil.which(argv[0]):
+        raise RuntimeError(f'{argv[0]} no instalado.')
+    settings = data.get('consult', {})
     env = dict(os.environ)
     if settings.get('subscription_only', True):
         # La consulta no ejecuta herramientas: retirar las variables de API solo afecta a la facturación.
@@ -357,7 +393,7 @@ def consult(name, question, approved=False):
     with tempfile.TemporaryDirectory(prefix='axiz-consult-') as folder:
         try:
             result = subprocess.run(
-                command,
+                argv,
                 cwd=folder,
                 env=env,
                 capture_output=True,
@@ -384,14 +420,15 @@ def auth_status(name):
     """(modo, detalle) según el comando de estado oficial de cada CLI; nunca lee archivos de credenciales.
 
     agy no tiene "auth status": `agy usage` consulta la cuota de la cuenta (sin inferencia ni
-    consumo) y solo responde con una sesión iniciada.
+    consumo) y solo responde con una sesión iniciada. Kiro responde a `kiro-cli whoami`.
     """
     commands = {
         'claude': ['claude', 'auth', 'status'],
         'codex': ['codex', 'login', 'status'],
         'agy': ['agy', 'usage', '--json'],
+        'kiro': ['kiro-cli', 'whoami'],
     }
-    if not shutil.which(name):
+    if not shutil.which(commands[name][0]):
         return 'no instalado', ''
     try:
         result = subprocess.run(
@@ -418,6 +455,10 @@ def auth_status(name):
         return 'API', f'{method} {provider}'.strip()
     if name == 'agy':
         return agy_status(result, output)
+    if name == 'kiro':
+        if result.returncode:
+            return 'sin sesión', 'kiro-cli login'
+        return 'suscripción', clean(output.splitlines()[0]) if output else ''
     if result.returncode:
         return 'sin sesión', 'codex login'
     if 'chatgpt' in output.lower():

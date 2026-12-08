@@ -66,7 +66,7 @@ axiz-dev-terminal/
 | `config/axiz/lib/common.py` | Rutas, preferencias, tema, selección interactiva, confirmaciones y ejecución sin shell. |
 | `config/axiz/lib/home.py` | Banner, inventario local y alerta de contexto de producción. |
 | `config/axiz/lib/workspace.py` | Sesiones tmux, layouts y atajos F1–F6. |
-| `config/axiz/lib/developer.py` | Proyectos, perfiles, Conda, editor, agentes (sesión de suscripción, `consult` con timeout y diagnóstico), tareas y worktrees. |
+| `config/axiz/lib/developer.py` | Proyectos, perfiles, Conda, editor, agentes (roles principal y asesores, sesión de suscripción, `consult` con timeout y diagnóstico), tareas y worktrees. |
 | `config/axiz/lib/{local,kube,cloud,database,integrations,ai}.py` | Un inspector por workspace. |
 | `config/nvim/init.lua` | Inicialización del IDE y preferencias declarativas. |
 

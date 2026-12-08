@@ -2,7 +2,6 @@
   "$comment": {
     "project_roots": "Lista de rutas de búsqueda (~ se expande); se pueden añadir o retirar raíces. Solo se descubren repositorios Git o proyectos registrados.",
     "scan_depth": "Entero de 0 a 5 (0: solo la raíz; 5: cinco niveles). El selector limita los resultados a 500 repositorios descubiertos por recorrido.",
-    "show_codex": "true: abrir Codex al crear Developer si está disponible; false: abrirlo bajo demanda con Ctrl+B F1.",
     "profiles": "Mapa de nombre libre a markers (glob relativo a la raíz del proyecto) y languages (identificadores de la lista global). null elimina un perfil heredado; los perfiles detectados pueden combinarse.",
     "languages": "Lista global de lenguajes admitidos por init.lua. Se pueden quitar entradas. Un lenguaje nuevo necesita integración en Lua o plugin compatible; agregar un nombre no instala un servidor.",
     "editor.format_on_save": "true: habilitar formateo al guardar cuando exista formateador; false: formateo explícito.",
@@ -10,7 +9,10 @@
     "editor.indent_guides": "true: guías de indentación; false: deshabilitarlas.",
     "editor.extra_plugins": "Lista de repositorios autor/plugin de confianza; [] no añade plugins. Se ejecuta código de terceros.",
     "editor.base_languages": "Lista de lenguajes comunes que se añade a los perfiles detectados; respeta la lista languages global.",
-    "agents": "Claves admitidas: codex, claude, agy. command y resume son listas de argumentos literales. El primer argumento es un ejecutable en PATH. No usar cadenas de shell ni credenciales. Se conservan permisos de aprobación; plan en asesores.",
+    "roles.main": "Agente principal: abre Developer, F1, y trabaja con permisos de escritura bajo aprobación. Uno de: codex, claude, agy, kiro.",
+    "roles.advisors": "Lista de hasta 2 asesores (F2 y F3, axiz consult) en modo plan o solo lectura. Un agente que no está en main ni en advisors queda desactivado: sin atajo, sin consultas y sin revisión de sesión.",
+    "roles.open_main": "true: abrir el agente principal al crear Developer si está instalado; false: abrirlo bajo demanda con Ctrl+B F1. Ejemplo con Kiro: {\"main\": \"kiro\", \"advisors\": [\"claude\", \"codex\"]}.",
+    "agents": "Claves admitidas: codex, claude, agy, kiro. command y resume son el argv base; main o advisor añade los argumentos del rol del agente. consult es el argv no interactivo (la pregunta va al final). El primer argumento es un ejecutable en PATH. No usar cadenas de shell ni credenciales.",
     "agents.<agente>.api_env": "Variables que harían que esa CLI facture por API en lugar de usar la suscripción. axiz doctor avisa si están definidas, axiz agent advierte al abrir el agente y axiz consult las retira si consult.subscription_only es true.",
     "consult.timeout": "Segundos máximos de una consulta con axiz consult (entero positivo).",
     "consult.subscription_only": "true: axiz consult retira del entorno las variables api_env del proveedor para usar solo la sesión de suscripción de su CLI oficial; false: las conserva.",
@@ -28,7 +30,6 @@
     "~/workspace"
   ],
   "scan_depth": 3,
-  "show_codex": true,
   "profiles": {
     "microservices": {
       "markers": [
@@ -174,48 +175,129 @@
       "sql"
     ]
   },
+  "roles": {
+    "main": "codex",
+    "advisors": [
+      "claude",
+      "agy"
+    ],
+    "open_main": true
+  },
   "agents": {
     "codex": {
       "command": [
-        "codex",
-        "--sandbox",
-        "workspace-write",
-        "--ask-for-approval",
-        "on-request"
+        "codex"
       ],
       "resume": [
         "codex",
         "resume",
-        "--last",
+        "--last"
+      ],
+      "main": [
         "--sandbox",
         "workspace-write",
         "--ask-for-approval",
         "on-request"
+      ],
+      "advisor": [
+        "--sandbox",
+        "read-only",
+        "--ask-for-approval",
+        "on-request"
+      ],
+      "consult": [
+        "codex",
+        "exec",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        "--ephemeral"
+      ],
+      "api_env": [
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY"
       ]
     },
     "claude": {
       "command": [
-        "claude",
-        "--permission-mode",
-        "plan"
+        "claude"
       ],
       "resume": [
         "claude",
-        "--continue",
+        "--continue"
+      ],
+      "main": [
+        "--permission-mode",
+        "default"
+      ],
+      "advisor": [
         "--permission-mode",
         "plan"
+      ],
+      "consult": [
+        "claude",
+        "-p",
+        "--permission-mode",
+        "plan",
+        "--tools",
+        "",
+        "--disallowedTools",
+        "mcp__*",
+        "--no-session-persistence"
+      ],
+      "api_env": [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY"
       ]
     },
     "agy": {
       "command": [
-        "agy",
-        "--mode=plan"
+        "agy"
       ],
       "resume": [
         "agy",
-        "-c",
+        "-c"
+      ],
+      "main": [],
+      "advisor": [
         "--mode=plan"
+      ],
+      "consult": [
+        "agy",
+        "--mode=plan",
+        "-p"
+      ],
+      "api_env": [
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY"
       ]
+    },
+    "kiro": {
+      "command": [
+        "kiro-cli",
+        "chat"
+      ],
+      "resume": [
+        "kiro-cli",
+        "chat",
+        "--resume"
+      ],
+      "main": [],
+      "advisor": [
+        "--agent",
+        "kiro_planner"
+      ],
+      "consult": [
+        "kiro-cli",
+        "chat",
+        "--no-interactive",
+        "--agent",
+        "kiro_planner"
+      ],
+      "api_env": []
     }
   },
   "consult": {

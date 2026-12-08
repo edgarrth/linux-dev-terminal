@@ -153,17 +153,71 @@ class DeveloperTests(unittest.TestCase):
         self.assertNotIn('NVIM', env)
 
     def test_agents_default_permissions_and_resume(self):
-        config = dev.config()['agents']
-        self.assertIn('workspace-write', config['codex']['command'])
-        self.assertIn('on-request', config['codex']['command'])
-        self.assertIn('plan', config['claude']['command'])
-        self.assertIn('--mode=plan', config['agy']['command'])
+        self.assertEqual(dev.roles(), ('codex', ['claude', 'agy']))
+        self.assertIn('workspace-write', dev.command('codex'))
+        self.assertIn('on-request', dev.command('codex'))
+        self.assertIn('plan', dev.command('claude'))
+        self.assertIn('--mode=plan', dev.command('agy'))
+        self.assertEqual(dev.command('codex', resume=True)[:3], ['codex', 'resume', '--last'])
+        # Kiro está en el catálogo, pero desactivado por defecto.
+        with self.assertRaisesRegex(RuntimeError, 'desactivado'):
+            dev.command('kiro')
         with (
             patch.object(dev.shutil, 'which', return_value='/bin/claude'),
             patch.object(dev.subprocess, 'call', return_value=0) as run,
         ):
             self.assertEqual(dev.agent('claude', resume=True), 0)
             self.assertIn('--continue', run.call_args.args[0])
+
+    def test_roles_from_local_override_and_validation(self):
+        # Ejemplo documentado: Kiro principal; Claude y Codex asesores; agy desactivado.
+        self.override({'roles': {'main': 'kiro', 'advisors': ['claude', 'codex']}})
+        self.assertEqual(dev.command('kiro'), ['kiro-cli', 'chat'])
+        self.assertEqual(dev.command('kiro', resume=True), ['kiro-cli', 'chat', '--resume'])
+        self.assertIn('plan', dev.command('claude'))
+        self.assertIn('read-only', dev.command('codex'))
+        self.assertNotIn('workspace-write', dev.command('codex'))
+        self.assertEqual([dev.slot_agent(s) for s in dev.SLOTS], ['kiro', 'claude', 'codex'])
+        with self.assertRaisesRegex(RuntimeError, 'desactivado'):
+            dev.agent('agy')
+        # Claude como principal deja el modo plan.
+        self.override({'roles': {'main': 'claude', 'advisors': ['codex']}})
+        self.assertNotIn('plan', dev.command('claude'))
+        with self.assertRaisesRegex(RuntimeError, 'No hay asesor'):
+            dev.slot_agent('advisor2')
+        for roles in (
+            {'main': 'gpt'},
+            {'main': 'codex', 'advisors': ['codex']},
+            {'main': 'codex', 'advisors': ['claude', 'claude']},
+            {'main': 'codex', 'advisors': ['claude', 'agy', 'kiro']},
+            {'main': 'codex', 'advisors': 'claude'},
+        ):
+            with self.subTest(roles=roles):
+                self.override({'roles': roles})
+                with self.assertRaises(ValueError):
+                    dev.roles()
+
+    def test_consult_only_advisors_with_their_command(self):
+        self.override({'roles': {'main': 'kiro', 'advisors': ['claude', 'codex']}})
+        ok = subprocess.CompletedProcess([], 0, '', '')
+        with (
+            patch.object(dev.shutil, 'which', return_value='/bin/x'),
+            patch.object(dev.subprocess, 'run', return_value=ok) as run,
+        ):
+            dev.consult('codex', 'Pregunta', True)
+            argv = run.call_args.args[0]
+            self.assertEqual(argv[:4], ['codex', 'exec', '--sandbox', 'read-only'])
+            self.assertTrue(argv[-1].endswith('Pregunta'))
+            with self.assertRaisesRegex(RuntimeError, 'principal'):
+                dev.consult('kiro', 'Pregunta', True)
+            with self.assertRaisesRegex(RuntimeError, 'desactivado'):
+                dev.consult('agy', 'Pregunta', True)
+            self.override({'roles': {'main': 'codex', 'advisors': ['kiro']}})
+            dev.consult('kiro', 'Pregunta', True)
+            argv = run.call_args.args[0]
+            self.assertEqual(argv[:3], ['kiro-cli', 'chat', '--no-interactive'])
+            self.assertIn('kiro_planner', argv)
+            self.assertNotIn('--trust-all-tools', argv)
 
     def test_consult_requires_approval_and_does_not_attach_repo(self):
         with (
@@ -265,14 +319,17 @@ class DeveloperTests(unittest.TestCase):
             ),
             ('agy', status('Error: Please sign in to view account usage.', 1), 'sin sesión'),
             ('agy', status('{"status": "ERROR"}'), 'desconocido'),
+            ('kiro', status('Logged in with Builder ID\nEmail: user@example.com'), 'suscripción'),
+            ('kiro', status('Not logged in', 1), 'sin sesión'),
         ]
         for name, result, expected in cases:
             with (
                 self.subTest(name=name, output=result.stdout),
-                patch.object(dev.shutil, 'which', return_value='/bin/' + name),
+                patch.object(dev.shutil, 'which', return_value='/bin/' + name) as which,
                 patch.object(dev.subprocess, 'run', return_value=result),
             ):
                 self.assertEqual(dev.auth_status(name)[0], expected)
+                self.assertEqual(which.call_args.args[0], 'kiro-cli' if name == 'kiro' else name)
         with (
             patch.object(dev.shutil, 'which', return_value='/bin/agy'),
             patch.object(
@@ -309,6 +366,13 @@ class DeveloperTests(unittest.TestCase):
             call.assert_not_called()
 
     def test_agent_toggle_hides_existing_pane_without_restart(self):
+        for role in ('codex', 'main'):  # por nombre y por puesto (F1 = principal)
+            with self.subTest(role=role):
+                self.check_toggle_hides(role)
+        with self.assertRaisesRegex(RuntimeError, 'desactivado'):
+            self.check_toggle_hides('kiro')
+
+    def check_toggle_hides(self, role):
         commands = []
 
         def run(command, **kwargs):
@@ -328,7 +392,7 @@ class DeveloperTests(unittest.TestCase):
             patch.object(ws, 'tmux_base', return_value=['tmux', '-L', 'test']),
             patch.object(ws.subprocess, 'run', side_effect=run),
         ):
-            ws.toggle_agent('codex', '$1', '@1', '/tmp/test')
+            ws.toggle_agent(role, '$1', '@1', '/tmp/test')
         self.assertTrue(any('break-pane' in c for c in commands))
         self.assertFalse(any('kill-pane' in c or 'new-window' in c for c in commands))
 

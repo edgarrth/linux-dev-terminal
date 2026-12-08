@@ -1,7 +1,6 @@
 {
   "project_roots": ["~/projects", "~/proyectos", "~/src", "~/workspace"],
   "scan_depth": 3,
-  "show_codex": true,
   "profiles": {
     "microservices": {
       "markers": ["pom.xml", "build.gradle*", "pyproject.toml", "package.json", "*.csproj"],
@@ -40,21 +39,43 @@
     "extra_plugins": [],
     "base_languages": ["yaml", "json", "properties", "docker", "toml", "bash", "markdown", "xml", "sql"]
   },
+  "roles": {
+    "main": "codex",
+    "advisors": ["claude", "agy"],
+    "open_main": true
+  },
   "agents": {
     "codex": {
-      "command": ["codex", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"],
-      "resume": ["codex", "resume", "--last", "--sandbox", "workspace-write", "--ask-for-approval", "on-request"],
+      "command": ["codex"],
+      "resume": ["codex", "resume", "--last"],
+      "main": ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"],
+      "advisor": ["--sandbox", "read-only", "--ask-for-approval", "on-request"],
+      "consult": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral"],
       "api_env": ["OPENAI_API_KEY", "CODEX_API_KEY"]
     },
     "claude": {
-      "command": ["claude", "--permission-mode", "plan"],
-      "resume": ["claude", "--continue", "--permission-mode", "plan"],
+      "command": ["claude"],
+      "resume": ["claude", "--continue"],
+      "main": ["--permission-mode", "default"],
+      "advisor": ["--permission-mode", "plan"],
+      "consult": ["claude", "-p", "--permission-mode", "plan", "--tools", "", "--disallowedTools", "mcp__*", "--no-session-persistence"],
       "api_env": ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"]
     },
     "agy": {
-      "command": ["agy", "--mode=plan"],
-      "resume": ["agy", "-c", "--mode=plan"],
+      "command": ["agy"],
+      "resume": ["agy", "-c"],
+      "main": [],
+      "advisor": ["--mode=plan"],
+      "consult": ["agy", "--mode=plan", "-p"],
       "api_env": ["GEMINI_API_KEY", "GOOGLE_API_KEY"]
+    },
+    "kiro": {
+      "command": ["kiro-cli", "chat"],
+      "resume": ["kiro-cli", "chat", "--resume"],
+      "main": [],
+      "advisor": ["--agent", "kiro_planner"],
+      "consult": ["kiro-cli", "chat", "--no-interactive", "--agent", "kiro_planner"],
+      "api_env": []
     }
   },
   "consult": {

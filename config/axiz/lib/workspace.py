@@ -25,9 +25,9 @@ MODES = {
     'system': ('System', 'CPU · Memory · Network · Logs'),
 }
 DEV_KEYS = {
-    'F1': 'codex',
-    'F2': 'claude',
-    'F3': 'agy',
+    'F1': 'main',
+    'F2': 'advisor1',
+    'F3': 'advisor2',
     'F4': 'agents',
     'F5': 'terminal',
     'F6': 'git',
@@ -176,8 +176,12 @@ def add_developer_panes(tm, session, first, cwd, prefix, large):
         )
         tm('set-option', '-p', '-t', shell, '@axiz_role', 'terminal')
     config = developer.config()
-    if not config.get('show_codex', True) or not shutil.which(
-        config['agents']['codex']['command'][0]
+    main, _ = developer.roles(config)
+    # show_codex se conserva por compatibilidad con developer.local.json anteriores.
+    if (
+        not config['roles'].get('open_main', True)
+        or not config.get('show_codex', True)
+        or not shutil.which(config['agents'][main]['command'][0])
     ):
         return
     if large:
@@ -193,7 +197,7 @@ def add_developer_panes(tm, session, first, cwd, prefix, large):
             '-P',
             '-F',
             '#{pane_id}',
-            pane_command('codex', cwd, prefix),
+            pane_command(main, cwd, prefix),
             capture_output=True,
         )
     else:
@@ -203,20 +207,20 @@ def add_developer_panes(tm, session, first, cwd, prefix, large):
             '-t',
             session,
             '-n',
-            'codex',
+            main,
             '-c',
             str(cwd),
             '-P',
             '-F',
             '#{pane_id}',
-            pane_command('codex', cwd, prefix),
+            pane_command(main, cwd, prefix),
             capture_output=True,
         )
     try:
-        tm('set-option', '-p', '-t', agent, '@axiz_role', 'codex')
+        tm('set-option', '-p', '-t', agent, '@axiz_role', main)
     except subprocess.CalledProcessError:
         print(
-            'Codex salió antes de registrar el panel. Puedes reabrirlo con Ctrl+B F1.',
+            f'{main} salió antes de registrar el panel. Puedes reabrirlo con Ctrl+B F1.',
             file=sys.stderr,
         )
 
@@ -241,6 +245,11 @@ def toggle_agent(role, session, window, socket, resume=False):
             base + list(args), check=True, text=True, capture_output=True
         ).stdout.rstrip('\n')
 
+    # F1–F3 nombran un puesto; el agente se resuelve con la configuración actual.
+    if role in developer.SLOTS:
+        role = developer.slot_agent(role)
+    elif role in developer.AGENTS:
+        developer.role(role)  # error si el agente está desactivado
     if tm('show-options', '-qv', '-t', session, '@axiz_mode') != 'dev':
         raise RuntimeError('Abre primero un espacio Developer (axiz dev).')
     project = tm('show-options', '-qv', '-t', session, '@axiz_project')

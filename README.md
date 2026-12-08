@@ -95,6 +95,7 @@ Los agentes se instalan y autentican con sus distribuciones oficiales, con tu su
 | Codex | [CLI oficial](https://developers.openai.com/codex/cli) | `codex --version`, `codex login` |
 | Claude Code | [Instalación oficial](https://code.claude.com/docs/en/setup) | `claude --version` |
 | Antigravity | [CLI oficial](https://antigravity.google/docs/cli/tutorial/) | `agy --version` |
+| Kiro (opcional, desactivado por defecto) | [CLI oficial](https://kiro.dev/docs/cli/) | `kiro-cli --version`, `kiro-cli login` |
 | Agent Deck (opcional) | [Repositorio](https://github.com/asheshgoplani/agent-deck) | `agent-deck` en PATH |
 | Conda (opcional) | [Documentación](https://docs.conda.io/) | `conda env list` |
 
@@ -130,7 +131,7 @@ Se añaden `ll`, `la` y `lt` (eza), `bat` y `z`/`zi` (zoxide) sin reemplazar tus
 
 | Atajo | Comando | Workspace | Para qué |
 | --- | --- | --- | --- |
-| Alt+1 | `axiz dev [dir] [--conda env]` | Developer | Neovim, Codex/Claude/Antigravity, LazyGit, tareas y worktrees. |
+| Alt+1 | `axiz dev [dir] [--conda env]` | Developer | Neovim, agente principal y asesores (Codex, Claude, Antigravity o Kiro), LazyGit, tareas y worktrees. |
 | Alt+2 | `axiz docker [dir]` | Containers | Contenedores, imágenes, volúmenes y Compose (Lazydocker). |
 | Alt+3 | `axiz kube [dir]` | Kubernetes | Deployments y sus dependencias en solo lectura (K9s, Helm). |
 | Alt+4 | `axiz cloud [dir]` | Cloud | Inventario AWS por perfil y región; Terraform/OpenTofu. |
@@ -153,7 +154,7 @@ Dentro de un workspace, pulsa el prefijo `Ctrl+B`, suelta y pulsa la segunda tec
 | `z` | Maximizar o restaurar el panel activo. |
 | `x` | Cerrar el panel activo (con confirmación). |
 | `d` | Desconectarse sin terminar los procesos. |
-| `F1` / `F2` / `F3` | *Developer:* mostrar u ocultar Codex / Claude Code / Antigravity. |
+| `F1` / `F2` / `F3` | *Developer:* mostrar u ocultar el agente principal / primer asesor / segundo asesor ([roles](docs/workspaces.md#agentes-principal-y-asesores)). |
 | `F4` / `F5` / `F6` | *Developer:* ventana `agents` / terminal del proyecto / LazyGit. |
 
 Ocultar un agente no lo detiene: su panel se mueve a otra ventana. Para volver a Home, pulsa `Ctrl+B d` y ejecuta `axiz home`. Para retomar el trabajo, repite el comando del workspace. Las sesiones sobreviven a la desconexión mientras el servidor tmux siga activo.
@@ -167,8 +168,8 @@ Ocultar un agente no lo detiene: su panel se mueve a otra ventana. Para volver a
 | `axiz doctor` | Herramientas base, instaladas por AXiZ y externas; sesión de cada agente. |
 | `axiz <workspace> [dir] [--detached]` | Abrir o recuperar un workspace (tabla anterior). |
 | `axiz ide setup` · `axiz ide open` | Preparar o abrir el IDE aislado. |
-| `axiz agent codex\|claude\|agy [--resume]` | Mostrar, ocultar o recuperar un agente. |
-| `axiz consult claude\|agy 'pregunta'` | Consulta puntual con confirmación, solo con la suscripción, con límite de tiempo y sin adjuntar archivos. |
+| `axiz agent codex\|claude\|agy\|kiro [--resume]` | Mostrar, ocultar o recuperar un agente activo. |
+| `axiz consult <asesor> 'pregunta'` | Consulta puntual a un asesor, con confirmación, solo con la suscripción, con límite de tiempo y sin adjuntar archivos. |
 | `axiz worktree` | Listar y crear worktrees de Git. |
 | `axiz delta [args de git]` | `git diff` con Delta y configuración aislada. |
 | `axiz sessions` | Sesiones tmux del tema activo. |
@@ -250,7 +251,7 @@ El rollback comprueba los hashes de cada archivo y se detiene si encuentra cambi
 | Iconos incorrectos | Selecciona JetBrainsMono Nerd Font Mono en tu terminal (en WSL, ver [docs/windows-wsl.md](docs/windows-wsl.md)). |
 | Cliente no encontrado | `axiz doctor`. Instala el cliente desde DNF o desde su fuente oficial. |
 | IDE sin colores o LSP | `axiz ide setup`, `:Lazy`, `:Mason`, `:checkhealth` y la versión de Neovim. |
-| Un agente no abre | Revisa su CLI, su autenticación y el PATH; después, prueba F1–F3. |
+| Un agente no abre | Revisa que esté en `roles` (`axiz doctor`), su CLI, su autenticación y el PATH; después, prueba F1–F3. |
 | La sesión no cambia de entorno Conda | Guarda tu trabajo, cierra la sesión anterior y vuelve a abrirla con `--conda`. |
 | Un atajo Alt no funciona | Usa `axiz` o el comando directo; comprueba `hotkeys` en `user.toml` y que tu terminal no capture la tecla. |
 | Conexión rechazada | Revisa el perfil, TLS, las credenciales, la conectividad y los permisos. No desactives TLS para destinos remotos. |
