@@ -82,7 +82,7 @@ EXTERNAL = (
     'agent-deck', 'conda', 'mise', 'sam', 'func', 'node', 'npm', 'java', 'mvn', 'gradle', 'ruff',
     'basedpyright', 'gitleaks', 'trivy',
 )  # fmt: skip
-FLAGS = ('atuin', 'direnv', 'hotkeys')
+FLAGS = ('aliases', 'atuin', 'direnv', 'hotkeys')
 
 
 def run_inspector(name):
@@ -259,10 +259,15 @@ def doctor():
 def agents_report():
     """Sesión de cada agente según su CLI oficial y variables que activarían la facturación por API."""
     print('\nAgentes de programación (estado según la CLI oficial; AXiZ no lee credenciales)')
+    main, advisors = developer.roles()
     for name in developer.AGENTS:
+        if name != main and name not in advisors:
+            print(f'  --  {name:8} desactivado')
+            continue
+        label = 'principal' if name == main else 'asesor'
         mode, detail = developer.auth_status(name)
         print(
-            f'  {"OK" if mode == "suscripción" else "--":2}  {name:12} {mode}{f" ({detail})" if detail else ""}'
+            f'  {"OK" if mode == "suscripción" else "--":2}  {name:8} {label:10} {mode}{f" ({detail})" if detail else ""}'
         )
         for var in developer.api_variables(name):
             print(
@@ -301,8 +306,8 @@ def parser():
     s = sub.add_parser('agent', help='Mostrar/ocultar o recuperar un cliente de programación')
     s.add_argument('name', choices=developer.AGENTS)
     s.add_argument('--resume', action='store_true')
-    s = sub.add_parser('consult', help='Consulta explícita a un asesor')
-    s.add_argument('provider', choices=['claude', 'agy'])
+    s = sub.add_parser('consult', help='Consulta explícita a un asesor (roles.advisors)')
+    s.add_argument('provider', choices=developer.AGENTS)
     s.add_argument('question')
     s.add_argument(
         '--allow-send', action='store_true', help='Confirma que el usuario ya autorizó el envío'
@@ -327,7 +332,9 @@ def parser():
     s.add_argument('--project')
     s.add_argument('--conda', default='')
     s = sub.add_parser('_toggle')
-    s.add_argument('role', choices=[*developer.AGENTS, 'agents', 'terminal', 'git'])
+    s.add_argument(
+        'role', choices=[*developer.SLOTS, *developer.AGENTS, 'agents', 'terminal', 'git']
+    )
     for name in ('session', 'window', 'socket'):
         s.add_argument(name)
     return p

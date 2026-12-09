@@ -4,6 +4,7 @@ banner = true
 system_info = true
 shortcuts = true
 hotkeys = true
+aliases = false
 atuin = true
 direnv = false
 # Heurística de nombres de producción: alerta del prompt y de los inspectores.

@@ -15,6 +15,7 @@ Recursos propios: $AX_CONFIG
 Fuente: $AX_FONT_STATUS
 Shell anterior: $AX_PREVIOUS_SHELL
 Shell: $AX_SHELL_STATUS
+Alias de terminal: $AX_ALIASES_STATUS (cambia aliases en $AX_CONFIG/axiz/user.toml)
 Windows Terminal: $AX_WINDOWS_STATUS
 
 USO

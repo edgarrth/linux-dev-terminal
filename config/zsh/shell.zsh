@@ -33,6 +33,7 @@ zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 
 source "$AXIZ_DIR/aliases.zsh"
+[[ -r "$AXIZ_DIR/env.zsh" ]] && source "$AXIZ_DIR/env.zsh"
 
 # fzf: Ctrl+T archivos, Alt+C directorios; Ctrl+R si Atuin no está activo.
 # Un valor vacío explícito permite desactivar los atajos de fzf.
@@ -60,6 +61,22 @@ fi
 # Integraciones habilitadas en user.toml (atuin, direnv, hotkeys): una sola llamada a la CLI.
 typeset -a _axiz_flags=()
 [[ -x "$HOME/.local/bin/axiz" ]] && _axiz_flags=(${=$("$HOME/.local/bin/axiz" _flags 2>/dev/null)})
+
+# Alias y funciones de terminal (gt:, dk:, kc:...), si se eligieron al instalar (aliases en
+# user.toml). Los alias y funciones que ya existan, por ejemplo en ~/.zshrc, tienen prioridad.
+if (( ${_axiz_flags[(Ie)aliases]} )) && [[ -r "$AXIZ_DIR/commands.zsh" ]]; then
+  typeset -A _axiz_aliases=("${(@kv)aliases}") _axiz_functions=("${(@kv)functions}")
+  source "$AXIZ_DIR/commands.zsh"
+  # Clave por clave: `aliases+=(...)` vacía el hash especial de alias en Zsh.
+  for _axiz_name _axiz_value in "${(@kv)_axiz_aliases}"; do
+    aliases[$_axiz_name]=$_axiz_value
+  done
+  for _axiz_name in ${(k)_axiz_functions}; do
+    [[ $functions[$_axiz_name] == "$_axiz_functions[$_axiz_name]" ]] ||
+      functions[$_axiz_name]=$_axiz_functions[$_axiz_name]
+  done
+  unset _axiz_aliases _axiz_functions _axiz_name _axiz_value
+fi
 
 # Atuin: se respeta una integración personal existente; si no, perfil local sin sincronización.
 if (( $+commands[atuin] && ${_axiz_flags[(Ie)atuin]} )); then

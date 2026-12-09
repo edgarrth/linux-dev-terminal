@@ -64,11 +64,36 @@ class TerminalTests(unittest.TestCase):
         first = self.rc.read_bytes()
         self.assertEqual(first.count(linux.BEGIN.encode()), 1)
         self.assertTrue(first.startswith(b'alias personal='))
-        self.assertTrue((self.config / 'aliases.zsh').is_file())
+        for name in ('aliases.zsh', 'shell.zsh', 'env.zsh', 'commands.zsh', 'dk-clean.sh'):
+            self.assertTrue((self.config / name).is_file(), name)
         second = self.root / 'backup2'
         self.configure(second)
         self.assertEqual(first, self.rc.read_bytes())
         self.assertEqual(json.loads((second / 'linux-manifest.json').read_text())['files'], [])
+
+    def test_alias_choice_saved_in_user_toml(self):
+        self.configure()
+        user = self.config / 'axiz/user.toml'
+        self.assertFalse(user.exists())  # sin elección explícita no se toca
+        user.write_text('# mis preferencias\nbanner = false\n')
+        with patch.object(linux.subprocess, 'run'):
+            for choice in (True, False):
+                linux.configure(
+                    self.config,
+                    self.backup,
+                    ROOT / 'config',
+                    self.rc,
+                    self.root / 'bin',
+                    None,
+                    choice,
+                )
+                doc = tomllib.loads(user.read_text())
+                self.assertEqual(doc, {'banner': False, 'aliases': choice})
+        self.assertTrue(user.read_text().startswith('# mis preferencias\n'))
+        self.assertEqual(oct(user.stat().st_mode & 0o777), '0o600')
+        # Por defecto (settings.toml) los alias no se cargan: son opcionales.
+        settings = tomllib.loads((ROOT / 'config/axiz/settings.toml').read_text())
+        self.assertFalse(settings['aliases'])
 
     def test_symlink_preserved_and_rollback(self):
         target = self.root / 'dotfiles.zsh'

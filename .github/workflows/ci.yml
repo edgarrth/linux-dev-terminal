@@ -23,7 +23,7 @@ jobs:
       - name: Install validation tools
         run: |
           dnf install -y git python3 zsh zsh-autosuggestions zsh-syntax-highlighting bats tmux lua \
-            ShellCheck ruff ripgrep fzf fastfetch atuin curl tar xz findutils util-linux
+            ShellCheck ruff ripgrep fzf fastfetch atuin curl tar xz unzip findutils util-linux
           # shfmt no existe en todas las versiones (Fedora 45 lo retiró): opcional, el formato
           # de shell queda verificado al menos en el job de Fedora 42.
           dnf install -y shfmt || echo "::warning::shfmt no disponible en Fedora ${{ matrix.release }}; formato de shell no verificado en este job."

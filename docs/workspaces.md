@@ -12,11 +12,11 @@ Contenido: [Developer](#developer) · [Containers](#containers) · [Kubernetes](
 axiz dev "$HOME/projects/payments-api"
 ```
 
-Se abre el editor y, cuando Codex está disponible y `show_codex` está habilitado, se inicia el agente principal. Con al menos 160 columnas y 42 filas, se crean paneles para Neovim, Codex y la shell del proyecto. En ventanas menores, el agente se sitúa en una ventana independiente. Las ventanas auxiliares se crean al abrir el workspace y las operaciones del proyecto se ejecutan bajo demanda.
+Se abre el editor y, cuando el agente principal (Codex por defecto) está instalado y `roles.open_main` está habilitado, se inicia ese agente. Con al menos 160 columnas y 42 filas, se crean paneles para Neovim, el agente principal y la shell del proyecto. En ventanas menores, el agente se sitúa en una ventana independiente. Las ventanas auxiliares se crean al abrir el workspace y las operaciones del proyecto se ejecutan bajo demanda.
 
 | Ventana | Contenido |
 | --- | --- |
-| `editor` | Neovim, Codex y terminal. |
+| `editor` | Neovim, agente principal y terminal. |
 | `agents` | Agent Deck opcional y creación de worktrees. |
 | `git` | LazyGit para cambios, ramas y commits. |
 | `tests` | Tareas, lint y pruebas del proyecto. |
@@ -58,28 +58,50 @@ Se activan los servidores y parsers compatibles con los perfiles. Las funciones 
 
 Desde otras aplicaciones se utiliza `Ctrl+B` y las flechas para cambiar de panel sin interceptar atajos nativos. Para abrir una clase Java, un módulo Python o un Dockerfile, se selecciona desde Neo-tree o desde el buscador de archivos. Se revisa el árbol de símbolos, se realiza la modificación, se guarda y se ejecutan las pruebas del proyecto. Para consultar el tipo de archivo activo se utiliza `:set filetype?`.
 
-### Codex, Claude Code y Antigravity
+### Agentes: principal y asesores
 
-| Cliente | Uso | Modo predeterminado |
+| Rol | Uso | Por defecto |
 | --- | --- | --- |
-| Codex | Implementación, refactorización y pruebas. | Workspace-write con aprobación on-request. |
-| Claude Code | Consultas técnicas y revisión de propuestas de Codex. | Plan. |
-| Antigravity (`agy`) | Segunda opinión y contraste de alternativas. | Plan. |
+| Principal (`roles.main`) | Implementación, refactorización y pruebas, con permisos de escritura bajo aprobación. | Codex |
+| Asesores (`roles.advisors`, hasta 2) | Consultas técnicas, revisión y segunda opinión, en modo plan o solo lectura. | Claude Code y Antigravity (`agy`) |
+| Desactivado | Cualquier agente que no aparece en `roles`: sin atajo, sin `axiz consult` y sin revisión de sesión en `axiz doctor`. | Kiro (`kiro-cli`) |
+
+Cualquiera de los cuatro agentes (`codex`, `claude`, `agy`, `kiro`) puede ser principal o asesor. Los argumentos de cada rol están en `agents.<agente>.main` y `agents.<agente>.advisor` de `developer.json`:
+
+| Agente | Como principal | Como asesor | Consulta (`axiz consult`) |
+| --- | --- | --- | --- |
+| Codex | `--sandbox workspace-write --ask-for-approval on-request` | `--sandbox read-only --ask-for-approval on-request` | `codex exec --sandbox read-only` |
+| Claude Code | `--permission-mode default` | `--permission-mode plan` | `claude -p` en plan, sin herramientas ni MCP |
+| Antigravity | modo predeterminado (pide aprobación) | `--mode=plan` | `agy --mode=plan -p` |
+| Kiro | `kiro-cli chat` (pide aprobación) | `--agent kiro_planner` | `kiro-cli chat --no-interactive --agent kiro_planner` (sin herramientas de confianza) |
+
+Para cambiar los roles basta con un `developer.local.json` como este, con Kiro de principal, Claude y Codex de asesores, y Antigravity desactivado:
+
+```json
+{
+  "roles": {
+    "main": "kiro",
+    "advisors": ["claude", "codex"]
+  }
+}
+```
+
+El cambio se aplica a los atajos al pulsarlos; el agente que abre Developer al iniciar se lee al crear la sesión. `"open_main": false` evita abrir el principal al iniciar (sustituye a `show_codex`, que se sigue respetando).
 
 Dentro de Developer, se pulsa `Ctrl+B` y después una de las siguientes teclas:
 
 | Tecla | Acción |
 | --- | --- |
-| F1 | Mostrar u ocultar Codex. |
-| F2 | Mostrar u ocultar Claude Code. |
-| F3 | Mostrar u ocultar Antigravity. |
+| F1 | Mostrar u ocultar el agente principal. |
+| F2 | Mostrar u ocultar el primer asesor. |
+| F3 | Mostrar u ocultar el segundo asesor. |
 | F4 | Alternar entre editor y ventana `agents`. |
 | F5 | Mostrar u ocultar la terminal del proyecto. |
 | F6 | Alternar entre editor y LazyGit. |
 
 Se conserva el proceso del agente al ocultarlo: el panel se mueve a una ventana independiente. Al seleccionar otro agente, se mantiene el anterior. En modo compacto se alternan ventanas completas. `Ctrl+B w` permite consultar también las ventanas ocultas; `Ctrl+B z` amplía o restaura el panel activo.
 
-Para cerrar definitivamente Codex o Claude se utiliza `/exit` en la interfaz del cliente; para Antigravity se consulta `/help` de la versión instalada. Como alternativa para los tres, se selecciona el panel y se utiliza `Ctrl+B x`, con confirmación. Se guardan los cambios y se espera a que terminen las operaciones antes de cerrar. `Ctrl+B d` no cierra los clientes: desconecta el workspace. Si el proceso termina, se puede abrir nuevamente con F1, F2 o F3.
+Para cerrar definitivamente Codex o Claude se utiliza `/exit` en la interfaz del cliente; para Antigravity y Kiro se consulta `/help` de la versión instalada. Como alternativa para todos, se selecciona el panel y se utiliza `Ctrl+B x`, con confirmación. Se guardan los cambios y se espera a que terminen las operaciones antes de cerrar. `Ctrl+B d` no cierra los clientes: desconecta el workspace. Si el proceso termina, se puede abrir nuevamente con F1, F2 o F3.
 
 Desde la shell de un proyecto también se admiten las siguientes operaciones; los comandos `--resume` recuperan una conversación si el agente no tiene ya un panel vivo:
 
@@ -89,18 +111,19 @@ project="$HOME/projects/payments-api"
 (cd "$project" && axiz agent codex --resume)
 (cd "$project" && axiz agent claude --resume)
 (cd "$project" && axiz agent agy --resume)
+(cd "$project" && axiz agent kiro --resume)   # solo si Kiro está activo en roles
 ```
 
-Cada cliente gestiona su propio historial. Los comandos configurados son `codex resume --last`, `claude --continue` y `agy -c`, junto con los flags de permisos definidos en `developer.json`. Se ajustan las listas `command` y `resume` en el override local si cambia el contrato de una versión instalada. La recuperación de conversaciones no recupera procesos terminados por un apagado.
+Cada cliente gestiona su propio historial. Los comandos configurados son `codex resume --last`, `claude --continue`, `agy -c` y `kiro-cli chat --resume`, junto con los argumentos del rol definidos en `developer.json`. Se ajustan las listas `command`, `resume`, `main`, `advisor` y `consult` en el override local si cambia el contrato de una versión instalada. La recuperación de conversaciones no recupera procesos terminados por un apagado.
 
-Para consultar una alternativa técnica sin iniciar una sesión interactiva, se dispone de un envío puntual:
+Para consultar una alternativa técnica sin iniciar una sesión interactiva, se dispone de un envío puntual a uno de los asesores (`roles.advisors`); el principal y los agentes desactivados no se consultan:
 
 ```bash
 axiz consult claude '¿Cómo se puede verificar la idempotencia de un endpoint?'
 axiz consult agy '¿Qué alternativa evita duplicar una transacción?'
 ```
 
-Antes de enviar la pregunta se pide confirmación. En una ejecución no interactiva (por ejemplo, cuando Codex invoca el comando), `--allow-send` solo se usa si el usuario ya autorizó el envío. Desde el sandbox `workspace-write` de Codex, la consulta necesita red y escribir en el home, así que Codex pide aprobar su ejecución fuera del sandbox: esa aprobación es la autorización. La consulta se ejecuta desde un directorio temporal, solo con la pregunta, sin adjuntar archivos del repositorio. Claude deshabilita las herramientas incorporadas y MCP para esta operación. Ni el modo plan ni la consulta son un sandbox del sistema operativo. No se envían código restringido, datos de clientes ni credenciales a proveedores no autorizados.
+Antes de enviar la pregunta se pide confirmación. En una ejecución no interactiva (por ejemplo, cuando el agente principal invoca el comando), `--allow-send` solo se usa si el usuario ya autorizó el envío. Desde el sandbox `workspace-write` de Codex, la consulta necesita red y escribir en el home, así que Codex pide aprobar su ejecución fuera del sandbox: esa aprobación es la autorización. La consulta se ejecuta desde un directorio temporal, solo con la pregunta, sin adjuntar archivos del repositorio. Claude deshabilita las herramientas incorporadas y MCP para esta operación; Codex usa el sandbox `read-only` y Kiro no confía ninguna herramienta, así que en modo no interactivo se deniegan. Ni el modo plan ni la consulta son un sandbox del sistema operativo. No se envían código restringido, datos de clientes ni credenciales a proveedores no autorizados.
 
 La respuesta tiene un límite de tiempo (`consult.timeout`, 300 s por defecto, en `developer.local.json`). Si la CLI falla, AXiZ muestra su mensaje y una pista para los casos habituales: sin sesión, límite de uso de la suscripción o sin conectividad.
 
@@ -108,11 +131,11 @@ La respuesta tiene un límite de tiempo (`consult.timeout`, 300 s por defecto, e
 
 AXiZ solo lanza las CLIs oficiales con la sesión que iniciaste en cada una; nunca lee, copia ni transmite tokens. Algunas variables de entorno hacen que una CLI facture por API en lugar de usar tu suscripción, por ejemplo `ANTHROPIC_API_KEY` en Claude Code. La lista de cada agente está en `agents.<agente>.api_env` de `developer.json`.
 
-- `axiz doctor` muestra el estado de sesión que informa cada CLI: `claude auth status`, `codex login status` y, para Antigravity, `agy usage` (consulta la cuota de la cuenta sin hacer inferencia y solo responde con una sesión iniciada) y avisa si alguna de esas variables está definida.
+- `axiz doctor` muestra el estado de sesión que informa cada CLI: `claude auth status`, `codex login status`, `kiro-cli whoami` y, para Antigravity, `agy usage` (consulta la cuota de la cuenta sin hacer inferencia y solo responde con una sesión iniciada) y avisa si alguna de esas variables está definida. Los agentes desactivados se listan sin revisar su sesión.
 - `axiz consult` las retira del entorno de la consulta mientras `consult.subscription_only` sea `true`. Es seguro porque la consulta no ejecuta herramientas.
 - `axiz agent` y los atajos F1–F3 solo advierten, sin retirarlas, porque el agente ejecuta comandos del proyecto que pueden necesitarlas (por ejemplo, las pruebas de una aplicación de IA).
 
-Para comprobar la comunicación real con cada cuenta (consume una mínima parte de la cuota):
+Para comprobar la comunicación real con cada asesor (consume una mínima parte de la cuota):
 
 ```bash
 axiz consult claude 'Responde solo: OK'
