@@ -100,11 +100,12 @@ alias dk:wipe='bash "$AXIZ_DIR/dk-clean.sh" wipe'
 alias dk:clean='bash "$AXIZ_DIR/dk-clean.sh" system'
 alias dk:deep='bash "$AXIZ_DIR/dk-clean.sh" deep'
 alias dk:deep:dry='DK_DRY_RUN=1 bash "$AXIZ_DIR/dk-clean.sh" deep'
-# Las variantes :max incluyen ~/.m2/repository, cachés de Gradle, módulos de Go,
-# todo ~/.cache y temporales que llevan más de un minuto sin usarse.
-alias dk:deep:max='DK_CLEAN_DEV_CACHES=1 DK_CACHE_KEEP= DK_TMP_MIN_AGE=1 DK_JOURNAL_LIMIT=10M DK_SHOW_USAGE=0 bash "$AXIZ_DIR/dk-clean.sh" deep'
-alias dk:deep:max:dry='DK_DRY_RUN=1 DK_CLEAN_DEV_CACHES=1 DK_CACHE_KEEP= DK_TMP_MIN_AGE=1 DK_JOURNAL_LIMIT=10M DK_SHOW_USAGE=0 bash "$AXIZ_DIR/dk-clean.sh" deep'
-alias dk:clean:max='DK_CLEAN_DEV_CACHES=1 DK_CACHE_KEEP= DK_TMP_MIN_AGE=1 DK_JOURNAL_LIMIT=10M DK_SHOW_USAGE=0 bash "$AXIZ_DIR/dk-clean.sh" system'
+# Las variantes :max incluyen las salidas de build ignoradas por Git en ~/Workspace,
+# ~/.m2/repository, cachés de Gradle, módulos de Go, todo ~/.cache y temporales
+# que llevan más de un minuto sin usarse.
+alias dk:deep:max='DK_CLEAN_BUILD_OUTPUTS=1 DK_CLEAN_DEV_CACHES=1 DK_CACHE_KEEP= DK_TMP_MIN_AGE=1 DK_JOURNAL_LIMIT=10M DK_SHOW_USAGE=0 bash "$AXIZ_DIR/dk-clean.sh" deep'
+alias dk:deep:max:dry='DK_DRY_RUN=1 DK_CLEAN_BUILD_OUTPUTS=1 DK_CLEAN_DEV_CACHES=1 DK_CACHE_KEEP= DK_TMP_MIN_AGE=1 DK_JOURNAL_LIMIT=10M DK_SHOW_USAGE=0 bash "$AXIZ_DIR/dk-clean.sh" deep'
+alias dk:clean:max='DK_CLEAN_BUILD_OUTPUTS=1 DK_CLEAN_DEV_CACHES=1 DK_CACHE_KEEP= DK_TMP_MIN_AGE=1 DK_JOURNAL_LIMIT=10M DK_SHOW_USAGE=0 bash "$AXIZ_DIR/dk-clean.sh" system'
 
 ## Kubernetes
 alias kc='kubectl'

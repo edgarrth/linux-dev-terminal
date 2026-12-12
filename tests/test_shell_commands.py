@@ -3,10 +3,12 @@
 Las herramientas externas (docker, kubectl...) se simulan con scripts que registran sus argumentos.
 """
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -145,6 +147,106 @@ class ShellCommandTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn('wipe|system|deep', result.stderr)
+
+    @unittest.skipUnless(shutil.which('git'), 'requiere git')
+    def test_dk_clean_system_prunes_builds_and_codex_but_keeps_work(self):
+        def touch(relative):
+            path = self.home / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+        # Repositorio con salidas ignoradas, una en uso, otra sin package.json y un target versionable.
+        proj = self.home / 'Workspace/proj'
+        proj.mkdir(parents=True)
+        subprocess.run(['git', 'init', '-q'], cwd=proj, check=True)
+        (proj / '.gitignore').write_text(
+            'target/\nnode_modules/\n__pycache__/\n.flattened-pom.xml\n'
+        )
+        for relative in (
+            'pom.xml',
+            '.flattened-pom.xml',
+            'target/classes/A.class',
+            'web/package.json',
+            'web/node_modules/a/i.js',
+            'py/__pycache__/m.pyc',
+            'docs/node_modules/keep.txt',
+        ):
+            touch(f'Workspace/proj/{relative}')
+        touch('Workspace/proj/fresh/pom.xml')
+        other = self.home / 'Workspace/other'
+        touch('Workspace/other/pom.xml')
+        touch('Workspace/other/target/keep')
+        subprocess.run(['git', 'init', '-q'], cwd=other, check=True)
+        # ~/.m2 solo se elimina con DK_CLEAN_DEV_CACHES=1.
+        touch('.m2/repository/org/example/lib/1.0/lib-1.0.pom')
+        touch('.m2/build-cache/v1/entry')
+        # Codex: cachés y logs frente a conversaciones, skills y sesión iniciada.
+        for relative in (
+            'cache/c',
+            '.tmp/t',
+            'plugins/cache/p',
+            'logs_2.sqlite',
+            'models_cache.json',
+        ):
+            touch(f'.codex/{relative}')
+        for relative in (
+            'sessions/s.jsonl',
+            'skills/s/SKILL.md',
+            'auth.json',
+            'config.toml',
+            'history.jsonl',
+        ):
+            touch(f'.codex/{relative}')
+        # Todo lleva horas sin cambios salvo un build en curso.
+        stamp = time.time() - 3 * 3600
+        for path in self.home.rglob('*'):
+            os.utime(path, (stamp, stamp), follow_symlinks=False)
+        touch('Workspace/proj/fresh/target/now.class')
+        (self.bin / 'sudo').write_text('#!/bin/sh\nexit 1\n')
+        (self.bin / 'sudo').chmod(0o755)
+
+        env = {
+            'HOME': str(self.home),
+            'PATH': f'{self.bin}:/usr/bin:/bin',
+            'DK_CLEAN_TMP': '0',
+            'DK_CLEAN_USER_CACHE': '0',
+            'DK_CLEAN_OLD_VERSIONS': '0',
+            'DK_CLEAN_BUILD_OUTPUTS': '1',
+            'DK_FSTRIM': '0',
+            'DK_SHOW_USAGE': '0',
+        }
+        command = ['bash', str(ZSH / 'dk-clean.sh'), 'system']
+        dry = subprocess.run(
+            command, env={**env, 'DK_DRY_RUN': '1'}, capture_output=True, text=True, timeout=60
+        )
+        self.assertIn('Se eliminarían: 4 · conservadas por uso reciente: 1', dry.stdout)
+        self.assertTrue((proj / 'target').exists())
+
+        subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+        gone = (
+            'Workspace/proj/target',
+            'Workspace/proj/.flattened-pom.xml',
+            'Workspace/proj/web/node_modules',
+            'Workspace/proj/py/__pycache__',
+            '.codex/cache',
+            '.codex/.tmp',
+            '.codex/plugins/cache',
+            '.codex/logs_2.sqlite',
+        )
+        kept = (
+            'Workspace/proj/fresh/target/now.class',
+            'Workspace/proj/docs/node_modules/keep.txt',
+            'Workspace/other/target/keep',
+            '.m2/repository/org/example/lib/1.0/lib-1.0.pom',
+            '.m2/build-cache/v1/entry',
+            '.codex/sessions/s.jsonl',
+            '.codex/skills/s/SKILL.md',
+            '.codex/auth.json',
+            '.codex/config.toml',
+            '.codex/history.jsonl',
+        )
+        self.assertEqual([p for p in gone if (self.home / p).exists()], [])
+        self.assertEqual([p for p in kept if not (self.home / p).exists()], [])
 
 
 if __name__ == '__main__':
