@@ -410,20 +410,24 @@ dk_wipe() (
 # viejas de herramientas. En WSL verifica además la configuración para exportar la distro.
 # Cada paso muestra su resultado; un error no detiene los pasos siguientes.
 #
-# No toca: environments de conda, ~/.m2, nvm, paquetes instalados ni el
-# historial de Claude Code o Codex.
+# No toca: environments de conda, ~/.m2 (salvo DK_CLEAN_DEV_CACHES=1), nvm,
+# paquetes instalados ni las conversaciones, skills y configuración de Claude
+# Code o Codex.
 #
 # Variables (valor por defecto):
-#   DK_DRY_RUN=0             1 = solo muestra lo que haría.
-#   DK_JOURNAL_LIMIT=100M    Tamaño máximo de los journals.
-#   DK_CLEAN_TMP=1           Limpia los temporales del usuario en /tmp y /var/tmp.
-#   DK_TMP_MIN_AGE=60        Minutos sin uso para borrar un temporal.
-#   DK_CLEAN_USER_CACHE=1    Vacía ~/.cache, salvo DK_CACHE_KEEP.
-#   DK_CACHE_KEEP=odc-data   Entradas de ~/.cache que se conservan (separadas por coma).
-#   DK_CLEAN_OLD_VERSIONS=1  Borra versiones viejas de Claude Code, Codex y binarios *.old.
-#   DK_CLEAN_DEV_CACHES=0    1 = borra también ~/.m2/repository, Gradle y módulos de Go.
-#   DK_FSTRIM=1              Ejecuta fstrim al final.
-#   DK_SHOW_USAGE=1          Muestra los directorios más grandes al final.
+#   DK_DRY_RUN=0                 1 = solo muestra lo que haría.
+#   DK_JOURNAL_LIMIT=100M        Tamaño máximo de los journals.
+#   DK_CLEAN_TMP=1               Limpia los temporales del usuario en /tmp y /var/tmp.
+#   DK_TMP_MIN_AGE=60            Minutos sin uso para borrar un temporal o una salida de build.
+#   DK_CLEAN_USER_CACHE=1        Vacía ~/.cache, salvo DK_CACHE_KEEP.
+#   DK_CACHE_KEEP=odc-data       Entradas de ~/.cache que se conservan (separadas por coma).
+#   DK_CLEAN_OLD_VERSIONS=1      Borra versiones viejas de Claude Code, Codex y binarios *.old.
+#   DK_CLEAN_CODEX_CACHE=1       Borra cachés, temporales y logs de Codex si no está en ejecución.
+#   DK_CLEAN_BUILD_OUTPUTS=0     1 = borra salidas de build ignoradas por Git en DK_BUILD_ROOTS.
+#   DK_BUILD_ROOTS=~/Workspace   Carpetas donde se buscan las salidas de build (separadas por coma).
+#   DK_CLEAN_DEV_CACHES=0        1 = borra también ~/.m2 (repository y build-cache), Gradle y módulos de Go.
+#   DK_FSTRIM=1                  Ejecuta fstrim al final.
+#   DK_SHOW_USAGE=1              Muestra los directorios más grandes al final.
 dk_system_clean() (
   set -uo pipefail
 
@@ -436,6 +440,9 @@ dk_system_clean() (
   local clean_user_cache="${DK_CLEAN_USER_CACHE:-1}"
   local cache_keep="${DK_CACHE_KEEP-odc-data}"
   local clean_old_versions="${DK_CLEAN_OLD_VERSIONS:-1}"
+  local clean_codex_cache="${DK_CLEAN_CODEX_CACHE:-1}"
+  local clean_build_outputs="${DK_CLEAN_BUILD_OUTPUTS:-0}"
+  local build_roots="${DK_BUILD_ROOTS-$HOME/Workspace}"
   local clean_dev_caches="${DK_CLEAN_DEV_CACHES:-0}"
   local run_fstrim="${DK_FSTRIM:-1}"
   local show_usage="${DK_SHOW_USAGE:-1}"
@@ -511,9 +518,9 @@ dk_system_clean() (
   # --- Usuario --------------------------------------------------------------
 
   _dk_clean_tmp() {
-    local dir entry kb
+    local dir entry kb pid
     local claude_tmp="/tmp/claude-${uid}"
-    local -i removed=0 kept=0 failed=0 total_kb=0
+    local -i removed=0 kept=0 failed=0 total_kb=0 stale_sockets=0
 
     _dk_tmp_entry() {
       if _dk_in_use "$1"; then
@@ -548,6 +555,20 @@ dk_system_clean() (
         -print0 2>/dev/null)
     done
 
+    # Sockets de attach de JVM ya terminadas (/tmp/.java_pid<PID>). El recorrido
+    # anterior excluye los sockets para no tocar tmux ni ssh-agent; estos se
+    # acumulan con cada ejecución de pruebas. Se conserva si el PID sigue vivo.
+    while IFS= read -r -d '' entry; do
+      pid="${entry##*/.java_pid}"
+      [[ "$pid" =~ ^[0-9]+$ && ! -d "/proc/$pid" ]] || continue
+
+      if [[ "$dry_run" == "1" ]] || rm -f -- "$entry" 2>/dev/null; then
+        ((stale_sockets += 1))
+      else
+        ((failed += 1))
+      fi
+    done < <(find /tmp -mindepth 1 -maxdepth 1 -user "$uid" -type s -name '.java_pid*' -print0 2>/dev/null)
+
     # Scratchpads de Claude Code: solo sesiones sin uso reciente.
     if [[ -d "$claude_tmp" ]]; then
       while IFS= read -r -d '' entry; do
@@ -558,9 +579,9 @@ dk_system_clean() (
         find "$claude_tmp" -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null
     fi
 
-    printf '  %s: %d · conservados por uso reciente: %d · con error: %d · tamaño: %s\n' \
+    printf '  %s: %d · sockets de JVM terminadas: %d · conservados por uso reciente: %d · con error: %d · tamaño: %s\n' \
       "$([[ "$dry_run" == "1" ]] && echo "Se eliminarían" || echo "Eliminados")" \
-      "$removed" "$kept" "$failed" "$(numfmt --to=iec --suffix=B $((total_kb * 1024)))"
+      "$removed" "$stale_sockets" "$kept" "$failed" "$(numfmt --to=iec --suffix=B $((total_kb * 1024)))"
 
     ((failed == 0))
   }
@@ -646,6 +667,94 @@ dk_system_clean() (
     return "$rc"
   }
 
+  # Codex usa su caché y sus logs mientras está abierto.
+  _dk_codex_running() {
+    pgrep -u "$uid" -x codex >/dev/null 2>&1 ||
+      pgrep -u "$uid" -f '/codex(\.js)?( |$)|app-server-daemon' >/dev/null 2>&1
+  }
+
+  # Cachés, temporales y logs de Codex. Se conservan las conversaciones
+  # (sessions, thread_history, history.jsonl), las skills, las memorias, la
+  # configuración y la sesión iniciada.
+  _dk_clean_codex_cache() {
+    local codex_home="${CODEX_HOME:-$HOME/.codex}"
+    local -a targets=()
+
+    if [[ ! -d "$codex_home" ]]; then
+      echo "  Codex no está instalado."
+      return 0
+    fi
+
+    shopt -s nullglob
+    targets=(
+      "$codex_home/cache"
+      "$codex_home/.tmp"
+      "$codex_home/tmp"
+      "$codex_home/plugins/cache"
+      "$codex_home/models_cache.json"
+      "$codex_home"/logs_*.sqlite
+      "$codex_home"/logs_*.sqlite-wal
+      "$codex_home"/logs_*.sqlite-shm
+    )
+    shopt -u nullglob
+
+    dk_force_rm "${targets[@]}"
+  }
+
+  # Salidas de build regenerables en los repositorios Git de DK_BUILD_ROOTS:
+  # target/ y .flattened-pom.xml junto a un pom.xml, node_modules/ junto a un
+  # package.json, __pycache__ y cachés de pytest, ruff y mypy. Solo se borran si
+  # Git las ignora, y se conservan si algo cambió en los últimos DK_TMP_MIN_AGE
+  # minutos (un build en curso).
+  _dk_clean_build_outputs() {
+    local root path parent kb
+    local -a roots=()
+    local -i removed=0 kept=0 failed=0 total_kb=0
+
+    IFS=',' read -r -a roots <<<"$build_roots"
+
+    for root in "${roots[@]}"; do
+      if [[ ! -d "$root" ]]; then
+        echo "  No existe $root."
+        continue
+      fi
+
+      while IFS= read -r -d '' path; do
+        parent="${path%/*}"
+
+        case "${path##*/}" in
+          target | .flattened-pom.xml) [[ -f "$parent/pom.xml" ]] || continue ;;
+          node_modules) [[ -f "$parent/package.json" ]] || continue ;;
+        esac
+
+        git -C "$parent" check-ignore -q -- "$path" 2>/dev/null || continue
+
+        if _dk_in_use "$path"; then
+          ((kept += 1))
+          continue
+        fi
+
+        kb="$(_dk_size_kb "$path")"
+        ((total_kb += ${kb:-0}))
+
+        if dk_force_rm -q "$path"; then
+          ((removed += 1))
+        else
+          ((failed += 1))
+        fi
+      done < <(find "$root" -name .git -prune -o \
+        \( -type d \( -name target -o -name node_modules -o -name __pycache__ \
+        -o -name .pytest_cache -o -name .ruff_cache -o -name .mypy_cache \) -prune -print0 \) \
+        -o \( -type f -name .flattened-pom.xml -print0 \) 2>/dev/null)
+    done
+
+    printf '  %s: %d · conservadas por uso reciente: %d · con error: %d · tamaño: %s\n' \
+      "$([[ "$dry_run" == "1" ]] && echo "Se eliminarían" || echo "Eliminadas")" \
+      "$removed" "$kept" "$failed" "$(numfmt --to=iec --suffix=B $((total_kb * 1024)))"
+
+    ((failed == 0))
+  }
+
   _dk_clean_dev_caches() {
     local gomodcache=""
 
@@ -655,6 +764,7 @@ dk_system_clean() (
 
     dk_force_rm \
       "$HOME/.m2/repository" \
+      "$HOME/.m2/build-cache" \
       "$HOME/.gradle/caches" \
       "$HOME/.gradle/wrapper/dists" \
       ${gomodcache:+"$gomodcache"}
@@ -795,8 +905,24 @@ EOF
     dk_step -s "DK_CLEAN_OLD_VERSIONS=0" "Eliminar versiones viejas"
   fi
 
+  if [[ "$clean_codex_cache" != "1" ]]; then
+    dk_step -s "DK_CLEAN_CODEX_CACHE=0" "Eliminar cachés y logs de Codex"
+  elif _dk_codex_running; then
+    dk_step -s "Codex está en ejecución" "Eliminar cachés y logs de Codex"
+  else
+    dk_step "Eliminar cachés, temporales y logs de Codex (se conservan conversaciones y skills)" \
+      _dk_clean_codex_cache
+  fi
+
+  if [[ "$clean_build_outputs" == "1" ]]; then
+    dk_step "Eliminar salidas de build ignoradas por Git (${build_roots})" _dk_clean_build_outputs
+  else
+    dk_step -s "DK_CLEAN_BUILD_OUTPUTS=0" "Eliminar salidas de build"
+  fi
+
   if [[ "$clean_dev_caches" == "1" ]]; then
-    dk_step "Eliminar ~/.m2/repository, cachés de Gradle y módulos de Go" _dk_clean_dev_caches
+    dk_step "Eliminar ~/.m2/repository, build-cache de Maven, cachés de Gradle y módulos de Go" \
+      _dk_clean_dev_caches
   else
     dk_step -s "DK_CLEAN_DEV_CACHES=0 (se conservan ~/.m2, Gradle y módulos de Go)" \
       "Eliminar cachés de desarrollo"
@@ -925,12 +1051,18 @@ dk:deep libera todo el espacio posible (en WSL, deja la distro lista para export
     la caché de construcción y los clústeres de Minikube.
   - Sistema: caché de DNF, journals (> ${DK_JOURNAL_LIMIT:-100M}), coredumps, logs rotados, caché de root.
   - Usuario: ~/.cache (salvo ${DK_CACHE_KEEP-odc-data}), cachés de npm y nvm, paquetes sin uso de conda,
-    temporales de /tmp y /var/tmp sin uso en ${DK_TMP_MIN_AGE:-60} min,
-    versiones viejas de Claude Code y Codex, y binarios *.old de ~/.local/bin.
-Se conservan los entornos de Conda, las instalaciones de Node y los paquetes del sistema.
+    temporales de /tmp y /var/tmp sin uso en ${DK_TMP_MIN_AGE:-60} min y sockets de JVM terminadas,
+    versiones viejas de Claude Code y Codex, binarios *.old de ~/.local/bin
+    y cachés y logs de Codex.
+Se conservan los entornos de Conda, las instalaciones de Node, los paquetes del sistema
+y las conversaciones, skills y configuración de Claude Code y Codex.
 EOF
+  if [[ ${DK_CLEAN_BUILD_OUTPUTS:-0} == 1 ]]; then
+    echo "  - Builds: target/, node_modules/, .flattened-pom.xml y cachés de Python ignorados por Git"
+    echo "    en ${DK_BUILD_ROOTS-$HOME/Workspace}."
+  fi
   if [[ ${DK_CLEAN_DEV_CACHES:-0} == 1 ]]; then
-    echo "  - Desarrollo: ~/.m2/repository, cachés de Gradle y módulos de Go."
+    echo "  - Desarrollo: ~/.m2/repository, build-cache de Maven, cachés de Gradle y módulos de Go."
   fi
 
   if [[ "$dry_run" == "1" ]]; then
