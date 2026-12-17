@@ -145,6 +145,19 @@ Son opcionales: el instalador pregunta al inicio si quieres activarlos (por defe
 
 La lista completa está en `config/zsh/commands.zsh`. Aparte de los alias y siempre activo, `env.zsh` define valores genéricos (`WORKSPACE_DIR`, `DATASETS_PATH`, `JAVA_HOME`, `EDITOR`) y carga nvm y Conda si existen; respeta los valores que ya tengas. Las rutas personales, como las unidades de Windows, se exportan en tu `~/.zshrc`.
 
+Con Docker y su complemento Compose, los alias `:up` arrancan cada proyecto. Añade `-d` para dejarlo en segundo plano. Los alias `:dw` retiran los contenedores y conservan los volúmenes.
+
+| Arrancar / detener | Archivo instalado bajo `$HOME/Apps` | Puertos locales |
+| --- | --- | --- |
+| `pg:up` / `pg:dw` | `Postgres/axiz-compose.yml` | PostgreSQL `5432`, Adminer `9010` |
+| `rd:up` / `rd:dw` | `Redis/axiz-compose.yml` | Redis `6379`, Redis Insight `9011` |
+| `mg:up` / `mg:dw` | `Mongodb/axiz-compose.yml` | MongoDB `27017`, mongo-express `9012` |
+| `kk:up` / `kk:dw` | `Kafka/axiz-compose.yml` | Kafka `9092`, listener interno `29092` |
+
+PostgreSQL, MongoDB y mongo-express usan `axiz` como usuario por defecto. El instalador genera contraseñas en `${XDG_CONFIG_HOME:-$HOME/.config}/axiz-dev-terminal/compose/.env` y las conserva al actualizar. Puedes ajustar ahí los puertos `AXIZ_*_PORT` si tus proyectos existentes los usan. En Redis Insight, agrega la conexión `redis:6379`.
+
+Cada Compose tiene sus propios volúmenes. Los proyectos existentes en `$HOME/Apps` mantienen sus archivos y datos. Kafka usa KRaft y arranca con un clúster independiente.
+
 ### Workspaces
 
 | Atajo | Comando | Workspace | Para qué |

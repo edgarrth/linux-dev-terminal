@@ -16,12 +16,18 @@ alias fd:ds='echo $DATASETS_PATH'
 # Diagnóstico y administración del sistema.
 alias fd:al='fd_aliases'
 alias fd:rl='cat /etc/fedora-release'
+alias fd:essh='mkdir -p -m 700 -- "$HOME/.ssh" && "${EDITOR:-vim}" "$HOME/.ssh/config"'
 alias fd:ports='ss -lntup'
 alias fd:disk='df -hT'
 alias fd:doctor='fd_doctor'
 alias fd:off='sudo shutdown -h now'
 
-## WSL: integración con Windows, solo dentro de WSL.
+## Rutas compartidas: usa WIN_* cuando estén definidas.
+alias wd:ws='printf "%s\n" "${WIN_WORKSPACE:-${WORKSPACE_DIR:-$HOME/Workspace}}"'
+alias wd:dl='printf "%s\n" "${WIN_DOWNLOADS:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"'
+alias wd:dt='printf "%s\n" "${WIN_DESKTOP:-${XDG_DESKTOP_DIR:-$HOME/Desktop}}"'
+
+## WSL: integración con el explorador de Windows.
 if [[ -n ${WSL_DISTRO_NAME:-} ]]; then
   alias fd:open='explorer.exe .'
   alias gt:ws='wslpath -w /usr/bin/git'
@@ -173,7 +179,16 @@ alias k3:ls='k3d cluster list'
 alias k3:up='k3d cluster start local'
 alias k3:dw='k3d cluster stop local'
 
-##### MENSAJERÍA
+##### DATOS Y MENSAJERÍA LOCAL
+
+alias pg:up='_axiz_compose Postgres up'
+alias pg:dw='_axiz_compose Postgres down'
+alias rd:up='_axiz_compose Redis up'
+alias rd:dw='_axiz_compose Redis down'
+alias mg:up='_axiz_compose Mongodb up'
+alias mg:dw='_axiz_compose Mongodb down'
+alias kk:up='_axiz_compose Kafka up'
+alias kk:dw='_axiz_compose Kafka down'
 
 ## Kafka: herramientas de administración en $KAFKA_HOME/bin (por defecto ~/kafka).
 alias kk:ls='"${KAFKA_HOME:-$HOME/kafka}/bin/kafka-topics.sh" --list --bootstrap-server localhost:9092'
@@ -220,6 +235,7 @@ alias ps:rm='pass rm'
 alias py='python'
 alias cd:ls='conda env list'
 alias cd:if='conda info --envs'
+alias cd:ev='printf "%s\n" "${CONDA_ENVS:-${CONDA_PREFIX:+$CONDA_PREFIX/bin}}"'
 alias cd:at='conda activate'
 alias cd:dt='conda deactivate'
 alias cd:ct='conda create -n'
@@ -277,6 +293,12 @@ alias ag:md='agy models'
 ##### FUNCIONES
 # Las que cambian la shell actual (variables, directorio) deben ser funciones; el resto
 # son atajos con validación de argumentos.
+
+_axiz_compose() (
+  cd -- "$HOME/Apps/$1" || return
+  shift
+  docker compose --env-file "$AXIZ_DIR/compose/.env" --file axiz-compose.yml "$@"
+)
 
 fd_aliases() {
   if [[ -z ${1:-} ]]; then

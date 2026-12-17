@@ -33,7 +33,12 @@ class TerminalTests(unittest.TestCase):
         # La sintaxis Zsh se valida con zsh real en validate.sh; aquí se evita depender del host.
         with patch.object(linux.subprocess, 'run'):
             linux.configure(
-                self.config, backup or self.backup, ROOT / 'config', self.rc, self.root / 'bin'
+                self.config,
+                backup or self.backup,
+                ROOT / 'config',
+                self.rc,
+                self.root / 'bin',
+                apps_dir=self.root / 'Apps',
             )
 
     def test_config_and_pins(self):
@@ -60,15 +65,27 @@ class TerminalTests(unittest.TestCase):
 
     def test_idempotent_config(self):
         self.rc.write_text('alias personal=\'echo hi\'\n')
+        personal_compose = self.root / 'Apps/Postgres/docker-compose.yml'
+        personal_compose.parent.mkdir(parents=True)
+        personal_compose.write_text('# personal\n')
         self.configure()
         first = self.rc.read_bytes()
         self.assertEqual(first.count(linux.BEGIN.encode()), 1)
         self.assertTrue(first.startswith(b'alias personal='))
         for name in ('aliases.zsh', 'shell.zsh', 'env.zsh', 'commands.zsh', 'dk-clean.sh'):
             self.assertTrue((self.config / name).is_file(), name)
+        for stack in ('Postgres', 'Redis', 'Mongodb', 'Kafka'):
+            compose = self.root / 'Apps' / stack / 'axiz-compose.yml'
+            template = ROOT / 'config/compose' / stack / compose.name
+            self.assertEqual(compose.read_bytes(), template.read_bytes())
+        compose_env = self.config / 'compose/.env'
+        credentials = compose_env.read_bytes()
+        self.assertEqual(compose_env.stat().st_mode & 0o777, 0o600)
         second = self.root / 'backup2'
         self.configure(second)
         self.assertEqual(first, self.rc.read_bytes())
+        self.assertEqual(compose_env.read_bytes(), credentials)
+        self.assertEqual(personal_compose.read_text(), '# personal\n')
         self.assertEqual(json.loads((second / 'linux-manifest.json').read_text())['files'], [])
 
     def test_alias_choice_saved_in_user_toml(self):
@@ -86,6 +103,7 @@ class TerminalTests(unittest.TestCase):
                     self.root / 'bin',
                     None,
                     choice,
+                    apps_dir=self.root / 'Apps',
                 )
                 doc = tomllib.loads(user.read_text())
                 self.assertEqual(doc, {'banner': False, 'aliases': choice})

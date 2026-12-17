@@ -408,7 +408,12 @@ class DeveloperTests(unittest.TestCase):
         override.write_text('{"show_codex": false}')
         with patch.object(configure_linux.subprocess, 'run'):
             configure_linux.configure(
-                destination, self.path / 'backup', ROOT / 'config', rc, destbin
+                destination,
+                self.path / 'backup',
+                ROOT / 'config',
+                rc,
+                destbin,
+                apps_dir=self.path / 'Apps',
             )
         self.assertEqual(override.read_text(), '{"show_codex": false}')
         self.assertTrue((destination / 'nvim/init.lua').is_file())

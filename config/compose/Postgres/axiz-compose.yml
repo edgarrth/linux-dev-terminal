@@ -1,0 +1,24 @@
+name: axiz-postgres
+
+services:
+  postgres:
+    image: postgres:19.0
+    environment:
+      POSTGRES_DB: ${AXIZ_POSTGRES_DB:-axiz}
+      POSTGRES_USER: ${AXIZ_POSTGRES_USER:-axiz}
+      POSTGRES_PASSWORD: ${AXIZ_POSTGRES_PASSWORD:?falta AXIZ_POSTGRES_PASSWORD}
+    ports:
+      - '127.0.0.1:${AXIZ_POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
+  adminer:
+    image: adminer:6.3.2
+    restart: always
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - '127.0.0.1:${AXIZ_ADMINER_PORT:-9010}:8080'
+
+volumes:
+  postgres-data:

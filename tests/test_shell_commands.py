@@ -45,7 +45,7 @@ class ShellCommandTests(unittest.TestCase):
         }
         prelude = f'source {ZSH}/env.zsh; source {ZSH}/commands.zsh\n'
         return subprocess.run(
-            ['zsh', '-f', '-c', prelude + script],
+            ['zsh', '-f', '-c', prelude + 'eval "$1"', 'zsh', script],
             env=env,
             capture_output=True,
             text=True,
@@ -55,15 +55,70 @@ class ShellCommandTests(unittest.TestCase):
     def calls(self):
         return (self.home / 'calls').read_text().splitlines()
 
-    def test_aliases_loaded_without_personal_or_compose_entries(self):
+    def test_aliases_loaded_without_personal_entries(self):
         result = self.zsh('alias')
         self.assertEqual(result.returncode, 0, result.stderr)
         names = {line.split('=', 1)[0] for line in result.stdout.splitlines()}
         self.assertTrue({'gt:st', 'dk:wipe', 'kc:g:pd', 'cx:rs:lt', 'kk:ls'} <= names)
-        # Servicios Compose, rutas personales y devmux quedan fuera; WSL solo dentro de WSL.
-        excluded = {'pg:up', 'rd:dw', 'mg:up', 'kk:up', 'wd:dt', 'cd:ev', 'tm:dev', 'fd:open'}
-        self.assertFalse(excluded & names)
+        self.assertFalse({'tm:dev', 'fd:open'} & names)
         self.assertIn('fd:open', self.zsh('alias', {'WSL_DISTRO_NAME': 'x'}).stdout)
+
+    def test_compose_aliases_use_the_apps_directories(self):
+        docker = self.bin / 'docker'
+        docker.write_text('#!/bin/sh\nprintf "%s\n" "$PWD" "$@"\n[ -f "$5" ]\n')
+        config = self.home / 'config con espacios'
+        for prefix, stack in (
+            ('pg', 'Postgres'),
+            ('rd', 'Redis'),
+            ('mg', 'Mongodb'),
+            ('kk', 'Kafka'),
+        ):
+            project = self.home / 'Apps' / stack
+            project.mkdir(parents=True)
+            (project / 'axiz-compose.yml').touch()
+            for suffix, expected in (('up -d', ['up', '-d']), ('dw', ['down'])):
+                with self.subTest(stack=stack, action=suffix):
+                    result = self.zsh(f'{prefix}:{suffix}', {'AXIZ_DIR': str(config)})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        result.stdout.splitlines(),
+                        [
+                            str(project),
+                            'compose',
+                            '--env-file',
+                            str(config / 'compose/.env'),
+                            '--file',
+                            'axiz-compose.yml',
+                            *expected,
+                        ],
+                    )
+
+    def test_path_and_ssh_aliases_use_portable_defaults_and_overrides(self):
+        editor = self.bin / 'editor'
+        editor.write_text('#!/bin/sh\nprintf "%s\n" "$1"\n')
+        editor.chmod(0o755)
+        env = {'EDITOR': str(editor), 'CONDA_PREFIX': str(self.home / 'env con espacios')}
+        result = self.zsh('wd:ws; wd:dl; wd:dt; cd:ev; fd:essh', env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                str(self.home / name)
+                for name in (
+                    'Workspace',
+                    'Downloads',
+                    'Desktop',
+                    'env con espacios/bin',
+                    '.ssh/config',
+                )
+            ],
+        )
+        self.assertEqual((self.home / '.ssh').stat().st_mode & 0o777, 0o700)
+        windows = {
+            name: f'/ruta/{name}' for name in ('WIN_WORKSPACE', 'WIN_DOWNLOADS', 'WIN_DESKTOP')
+        }
+        result = self.zsh('wd:ws; wd:dl; wd:dt; cd:ev', {**windows, 'CONDA_ENVS': '/env/bin'})
+        self.assertEqual(result.stdout.splitlines(), [*windows.values(), '/env/bin'])
 
     def test_repository_files_have_no_personal_data(self):
         for path in ZSH.iterdir():

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shlex
 import shutil
 import stat
@@ -73,7 +74,7 @@ def updated_zshrc(original, config_dir):
     return text + ('\n\n' if text else '') + block
 
 
-def atomic_write(path, content, mode):
+def atomic_write(path, content, mode, *, replace=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix='.axiz-', dir=path.parent)
     try:
@@ -82,7 +83,13 @@ def atomic_write(path, content, mode):
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(temporary, mode)
-        os.replace(temporary, path)
+        if replace:
+            os.replace(temporary, path)
+        else:
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                pass
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -96,6 +103,19 @@ def migrate_preferences(config_dir):
         if source.is_file() and not source.is_symlink() and not target.exists():
             atomic_write(target, source.read_bytes(), 0o600)
             print(f'Preferencia migrada: {target}', file=sys.stderr)
+
+
+def initialize_compose_env(config_dir):
+    # Los volúmenes pueden sobrevivir a la desinstalación. Conserva sus credenciales.
+    path = config_dir / 'compose/.env'
+    if not path.exists():
+        values = (
+            f'AXIZ_POSTGRES_PASSWORD={secrets.token_hex(24)}\n'
+            f'AXIZ_MONGO_PASSWORD={secrets.token_hex(24)}\n'
+            f'AXIZ_MONGOEXPRESS_PASSWORD={secrets.token_hex(24)}\n'
+            f'AXIZ_KAFKA_CLUSTER_ID={secrets.token_urlsafe(16)}\n'
+        )
+        atomic_write(path, values.encode(), 0o600, replace=False)
 
 
 def set_preference(config_dir, key, value):
@@ -138,11 +158,20 @@ def resource_files(source):
 
 
 def configure(
-    config_dir, backup_dir, resources_dir, zshrc, bin_dir=None, extra_bins=None, aliases=None
+    config_dir,
+    backup_dir,
+    resources_dir,
+    zshrc,
+    bin_dir=None,
+    extra_bins=None,
+    aliases=None,
+    *,
+    apps_dir=None,
 ):
     config_dir = config_dir.absolute()
     repo = resources_dir.parent
     bin_dir = (bin_dir or Path.home() / '.local/bin').absolute()
+    apps_dir = (apps_dir or Path.home() / 'Apps').absolute()
     launcher = bin_dir / 'axiz'
     if launcher.is_symlink() or (
         launcher.exists() and (not launcher.is_file() or LAUNCHER_MARK not in launcher.read_bytes())
@@ -191,6 +220,9 @@ def configure(
         for relative, content in resource_files(source):
             backup_name = f'{name}/{relative}'.replace('/', '__') + '.before'
             changes.append((config_dir / name / relative, content, backup_name, 0o600))
+    for relative, content in resource_files(resources_dir / 'compose'):
+        backup_name = f'compose/{relative}'.replace('/', '__') + '.before'
+        changes.append((apps_dir / relative, content, backup_name, 0o600))
     for binary in sorted(extra_bins.iterdir()) if extra_bins else []:
         if (
             binary.name not in ('lazygit', 'lazydocker', 'yazi', 'ya')
@@ -247,6 +279,7 @@ def configure(
         0o600,
     )
     migrate_preferences(config_dir)
+    initialize_compose_env(config_dir)
     if aliases is not None:
         set_preference(config_dir, 'aliases', aliases)
     print(json.dumps({'zshrc': str(zshrc), 'changed': len(manifest['files'])}, ensure_ascii=False))

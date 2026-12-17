@@ -1,0 +1,20 @@
+name: axiz-redis
+
+services:
+  redis:
+    image: redis:8.12.2
+    restart: always
+    command: [redis-server, --appendonly, 'yes']
+    ports:
+      - '127.0.0.1:${AXIZ_REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+
+  redisinsight:
+    image: redis/redisinsight:3.12.0
+    restart: always
+    ports:
+      - '127.0.0.1:${AXIZ_REDISINSIGHT_PORT:-9011}:5540'
+
+volumes:
+  redis-data:

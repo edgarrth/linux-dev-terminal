@@ -43,7 +43,13 @@ class AxizTests(unittest.TestCase):
     def configure(self, backup=None, extra=None):
         with patch.object(configure_linux.subprocess, 'run'):
             configure_linux.configure(
-                self.config, backup or self.backup, ROOT / 'config', self.rc, self.bin, extra
+                self.config,
+                backup or self.backup,
+                ROOT / 'config',
+                self.rc,
+                self.bin,
+                extra,
+                apps_dir=self.root / 'Apps',
             )
 
     def cli(self, *args, env=None):
