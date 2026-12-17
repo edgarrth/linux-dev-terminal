@@ -44,7 +44,7 @@ bash install.sh --full
 | *(ninguna)* | Base, temas y herramientas de los ocho workspaces disponibles en DNF. |
 | `--full` | Instalación estándar con los cinco clientes opcionales y los alias de terminal activados. |
 | `--with-clients` | Añade Harlequin, Posting, Hugging Face CLI, pgcli y mycli en entornos aislados de `uv`. Recomendada si usas bases de datos, APIs o Hugging Face. |
-| `--minimal` | Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd, Fastfetch, tmux y btop. Los workspaces siguen disponibles, pero faltarán clientes. |
+| `--minimal` | Solo la base, que incluye Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd, Fastfetch, tmux, btop, `iproute`, `unzip`, `jq` y `openssh-clients`. Los workspaces siguen disponibles con las herramientas instaladas. |
 | `--keep-shell` | Conserva tu shell de inicio; Zsh se abre con `zsh`. |
 | `--aliases` / `--no-aliases` | Activa o no los alias de terminal sin preguntar (ver [Alias de terminal](#alias-de-terminal)). |
 | `--skip-windows` | Solo WSL: no modifica Windows (el perfil queda listo para aplicarlo a mano). |

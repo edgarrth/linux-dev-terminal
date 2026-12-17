@@ -42,8 +42,8 @@ Opciones:
                   opcionales y los alias de terminal sin preguntar.
   --with-clients  Añade Harlequin, Posting, Hugging Face CLI, pgcli y mycli en
                   entornos uv aislados (PyPI).
-  --minimal       Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd,
-                  Fastfetch, tmux y btop.
+  --minimal       Solo la base, con Zsh, Starship, fzf, eza, bat, zoxide, ripgrep,
+                  fd, Fastfetch, tmux, btop, iproute, unzip, jq y openssh-clients.
   --keep-shell    Conserva la shell de inicio de sesion; Zsh se abre con: zsh
   --aliases       Instala los alias y funciones de terminal (gt:, dk:, kc:...) sin preguntar.
   --no-aliases    No los instala (o los desactiva si ya estaban) sin preguntar.
