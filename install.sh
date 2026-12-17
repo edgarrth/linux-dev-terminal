@@ -11,7 +11,7 @@ AX_SKIP_WINDOWS=0
 AX_KEEP_SHELL=0
 AX_MINIMAL=0
 AX_WITH_CLIENTS=0
-AX_ALIASES='' # 1/0 con --aliases/--no-aliases; vacío: preguntar
+AX_ALIASES='' # 1 con --full o --aliases, 0 con --no-aliases; vacío: preguntar
 
 # Estado compartido por los módulos de scripts/ (MAYÚSCULAS = compartido; minúsculas = local).
 AX_WARNINGS=0
@@ -38,6 +38,8 @@ Uso:
   bash install.sh [opciones]
 
 Opciones:
+  --full          Instala las herramientas de los workspaces, los clientes
+                  opcionales y los alias de terminal sin preguntar.
   --with-clients  Añade Harlequin, Posting, Hugging Face CLI, pgcli y mycli en
                   entornos uv aislados (PyPI).
   --minimal       Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd,
@@ -89,6 +91,11 @@ for arg in "$@"; do
   case "$arg" in
     --skip-windows) AX_SKIP_WINDOWS=1 ;;
     --keep-shell) AX_KEEP_SHELL=1 ;;
+    --full)
+      AX_MINIMAL=0
+      AX_WITH_CLIENTS=1
+      AX_ALIASES=1
+      ;;
     --minimal) AX_MINIMAL=1 ;;
     --with-clients) AX_WITH_CLIENTS=1 ;;
     --aliases) AX_ALIASES=1 ;;

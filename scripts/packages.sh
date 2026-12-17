@@ -43,11 +43,11 @@ install_packages() {
   done
 }
 
-# Clientes de PyPI: opcionales (--with-clients). Nunca reemplazan comandos ni entornos existentes.
+# Clientes opcionales de PyPI. Nunca reemplazan comandos ni entornos existentes.
 install_optional_clients() {
   [[ $AX_WITH_CLIENTS -eq 1 ]] || return 0
   if ! command -v uv >/dev/null; then
-    warn 'uv no disponible: no se instalaron los clientes de --with-clients.'
+    warn 'uv no disponible: no se instalaron los clientes opcionales.'
     return 0
   fi
   export PATH="$HOME/.local/bin:$PATH"

@@ -22,7 +22,7 @@ La shell sigue siendo la convencional; las herramientas especializadas se abren 
 
 - **Fedora** o una distribución basada en Fedora (`ID=fedora` o `ID_LIKE=fedora` en `/etc/os-release`), con los repositorios DNF activos. Fedora Atomic (Silverblue, Kinoite…) no admite `dnf install`: en ese caso, instala AXiZ dentro de toolbox o distrobox.
 - Un usuario normal con acceso a `sudo`.
-- Acceso a los repositorios de Fedora y a GitHub; también a PyPI si usas `--with-clients`. El instalador prepara Python 3.11 o posterior.
+- Acceso a los repositorios de Fedora y a GitHub, y a PyPI si usas `--full` o `--with-clients`. El instalador prepara Python 3.11 o posterior.
 - Una terminal con soporte de True Color. El instalador incluye la fuente **JetBrainsMono Nerd Font Mono** para los iconos.
 - **Solo en WSL:** Windows Terminal e interoperabilidad con Windows, para crear el perfil y la fuente de forma automática (ver [docs/windows-wsl.md](docs/windows-wsl.md)).
 
@@ -36,17 +36,20 @@ Clona el repositorio en el sistema de archivos de Fedora (por ejemplo `~/src/lin
 
 ```bash
 bash install.sh --help
-bash install.sh --with-clients
+bash install.sh --full
 ```
 
 | Opción | Efecto |
 | --- | --- |
 | *(ninguna)* | Base, temas y herramientas de los ocho workspaces disponibles en DNF. |
+| `--full` | Instalación estándar con los cinco clientes opcionales y los alias de terminal activados. |
 | `--with-clients` | Añade Harlequin, Posting, Hugging Face CLI, pgcli y mycli en entornos aislados de `uv`. Recomendada si usas bases de datos, APIs o Hugging Face. |
 | `--minimal` | Solo la base: Zsh, Starship, fzf, eza, bat, zoxide, ripgrep, fd, Fastfetch, tmux y btop. Los workspaces siguen disponibles, pero faltarán clientes. |
 | `--keep-shell` | Conserva tu shell de inicio; Zsh se abre con `zsh`. |
 | `--aliases` / `--no-aliases` | Activa o no los alias de terminal sin preguntar (ver [Alias de terminal](#alias-de-terminal)). |
 | `--skip-windows` | Solo WSL: no modifica Windows (el perfil queda listo para aplicarlo a mano). |
+
+Puedes desactivar los alias con `--full --no-aliases`. Si combinas `--minimal` y `--full`, la última opción determina qué herramientas de DNF se instalan.
 
 Qué instala:
 
@@ -62,7 +65,7 @@ Descarga de la misma release el instalador autocontenido y su suma de comprobaci
 
 ```bash
 sha256sum -c axiz-dev-terminal-vX.Y.Z.sh.sha256
-bash axiz-dev-terminal-vX.Y.Z.sh --with-clients
+bash axiz-dev-terminal-vX.Y.Z.sh --full
 ```
 
 La suma verifica la integridad del archivo, no la identidad de quien lo publica. El instalador autocontenido admite las mismas opciones y además `--uninstall`.
