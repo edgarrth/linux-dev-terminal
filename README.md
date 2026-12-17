@@ -32,7 +32,7 @@ La instalación no requiere Docker, bases de datos, una cuenta AWS ni un clúste
 
 ### Desde el código fuente
 
-Clona el repositorio en el sistema de archivos de Fedora (por ejemplo `~/src/axiz-dev-terminal`) y ejecuta el instalador desde su raíz, **sin `sudo`**. El instalador pide elevación solo para DNF y para cambiar la shell.
+Clona el repositorio en el sistema de archivos de Fedora (por ejemplo `~/src/linux-dev-terminal`) y ejecuta el instalador desde su raíz, **sin `sudo`**. El instalador pide elevación solo para DNF y para cambiar la shell.
 
 ```bash
 bash install.sh --help
@@ -201,6 +201,9 @@ Los comandos `_pane`, `_toggle`, `_flags` y `context-alert` son internos: los us
 ## Configuración
 
 AXiZ se instala en `${XDG_CONFIG_HOME:-~/.config}/axiz-dev-terminal/`. Las preferencias personales viven allí, fuera del repositorio, y la reinstalación nunca las reemplaza.
+Los alias de Zsh usan el `dk-clean.sh` instalado en ese directorio. Puedes mover el checkout después de instalar.
+
+Si tienes alias propios en Bash y cargas funciones mediante `~/.bash_functions`, ubica la función `dk_clean` en el directorio que lee tu cargador (por ejemplo, `~/.bash_functions.d/docker/dk-clean.bash`). La función puede ejecutar una copia del script `dk-clean.sh` en `~/.local/bin/`.
 
 | Archivo en el repositorio | Archivo local | Finalidad |
 | --- | --- | --- |
@@ -266,6 +269,7 @@ El rollback comprueba los hashes de cada archivo y se detiene si encuentra cambi
 | --- | --- |
 | El instalador rechaza la distribución | `grep -E '^ID(_LIKE)?=' /etc/os-release` debe mostrar `fedora`. En Fedora Atomic, usa toolbox o distrobox. |
 | No aparece Home | La shell debe ser Zsh interactiva, fuera de tmux/SSH, con `banner = true`. |
+| `dk:deep:max` menciona `DK_CLEAN_SCRIPT` y una ruta del checkout | En Bash, revisa `type dk_clean` y `printenv DK_CLEAN_SCRIPT`. Configura la función para usar tu copia local del script (por ejemplo, `~/.local/bin/dk-clean.sh`) y elimina de tus archivos de inicio cualquier valor antiguo de `DK_CLEAN_SCRIPT`. Abre una terminal nueva y prueba `dk:deep:max:dry`. |
 | Iconos incorrectos | Selecciona JetBrainsMono Nerd Font Mono en tu terminal (en WSL, ver [docs/windows-wsl.md](docs/windows-wsl.md)). |
 | Cliente no encontrado | `axiz doctor`. Instala el cliente desde DNF o desde su fuente oficial. |
 | IDE sin colores o LSP | `axiz ide setup`, `:Lazy`, `:Mason`, `:checkhealth` y la versión de Neovim. |

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -141,6 +142,59 @@ class ShellCommandTests(unittest.TestCase):
     def test_aliases_not_loaded_unless_chosen(self):
         self.assertEqual(self.interactive(''), 'echo mio||mia|0')
 
+    def test_installed_dk_deep_max_runs_after_checkout_moves(self):
+        checkout = self.home / 'linux-dev-terminal'
+        checkout.mkdir()
+        for name in ('config', 'bin', 'themes', 'layouts'):
+            shutil.copytree(ROOT / name, checkout / name)
+        shutil.copyfile(ROOT / 'VERSION', checkout / 'VERSION')
+
+        config = self.home / 'config con espacios' / 'axiz-dev-terminal'
+        env = {
+            'HOME': str(self.home),
+            'ZDOTDIR': str(self.home),
+            'PATH': f'{self.bin}:/usr/bin:/bin',
+            'DK_CLEAN_TMP': '0',
+        }
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / 'scripts/configure_linux.py'),
+                '--config-dir',
+                str(config),
+                '--backup-dir',
+                str(self.home / 'backup'),
+                '--resources-dir',
+                str(checkout / 'config'),
+                '--aliases',
+                '1',
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        checkout.rename(checkout.with_name('checkout-movido'))
+        self.assertFalse((config / 'dk-clean.sh').is_symlink())
+        (self.bin / 'docker').write_text('#!/bin/sh\n[ "$*" = "context show" ] && echo default\n')
+        (self.bin / 'systemctl').write_text('#!/bin/sh\nexit 1\n')
+        (self.bin / 'systemctl').chmod(0o755)
+
+        result = subprocess.run(
+            ['zsh', '-i', '-c', 'DK_DRY_RUN=1 dk:deep:max'],
+            cwd=self.home,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('MODO SIMULACIÓN', result.stdout)
+        self.assertIn('Builds:', result.stdout)
+        self.assertIn('Desarrollo:', result.stdout)
+        self.assertIn('Resultado de dk:deep', result.stdout)
+
     def test_dk_clean_requires_subcommand(self):
         result = subprocess.run(
             ['bash', str(ZSH / 'dk-clean.sh')], capture_output=True, text=True, timeout=30
@@ -202,8 +256,11 @@ class ShellCommandTests(unittest.TestCase):
         for path in self.home.rglob('*'):
             os.utime(path, (stamp, stamp), follow_symlinks=False)
         touch('Workspace/proj/fresh/target/now.class')
-        (self.bin / 'sudo').write_text('#!/bin/sh\nexit 1\n')
-        (self.bin / 'sudo').chmod(0o755)
+        # El HOME es temporal. Un Codex activo en el host no usa estas cachés.
+        for tool in ('sudo', 'pgrep'):
+            fake = self.bin / tool
+            fake.write_text('#!/bin/sh\nexit 1\n')
+            fake.chmod(0o755)
 
         env = {
             'HOME': str(self.home),
