@@ -65,17 +65,27 @@ typeset -a _axiz_flags=()
 # Alias y funciones de terminal (gt:, dk:, kc:...), si se eligieron al instalar (aliases en
 # user.toml). Los alias y funciones que ya existan, por ejemplo en ~/.zshrc, tienen prioridad.
 if (( ${_axiz_flags[(Ie)aliases]} )) && [[ -r "$AXIZ_DIR/commands.zsh" ]]; then
-  typeset -A _axiz_aliases=("${(@kv)aliases}") _axiz_functions=("${(@kv)functions}")
-  source "$AXIZ_DIR/commands.zsh"
+  typeset -A _axiz_aliases=("${(@kv)aliases}") _axiz_galiases=("${(@kv)galiases}")
+  typeset -A _axiz_functions=("${(@kv)functions}")
+  () {
+    setopt localoptions noaliases
+    source "$AXIZ_DIR/commands.zsh"
+  }
   # Clave por clave: `aliases+=(...)` vacía el hash especial de alias en Zsh.
   for _axiz_name _axiz_value in "${(@kv)_axiz_aliases}"; do
     aliases[$_axiz_name]=$_axiz_value
   done
+  for _axiz_name _axiz_value in "${(@kv)_axiz_galiases}"; do
+    galiases[$_axiz_name]=$_axiz_value
+  done
   for _axiz_name in ${(k)_axiz_functions}; do
     [[ $functions[$_axiz_name] == "$_axiz_functions[$_axiz_name]" ]] ||
       functions[$_axiz_name]=$_axiz_functions[$_axiz_name]
+    if (( ! ${+_axiz_aliases[$_axiz_name]} && $+aliases[$_axiz_name] )); then
+      builtin unalias -- "$_axiz_name"
+    fi
   done
-  unset _axiz_aliases _axiz_functions _axiz_name _axiz_value
+  unset _axiz_aliases _axiz_galiases _axiz_functions _axiz_name _axiz_value
 fi
 
 # Atuin: se respeta una integración personal existente; si no, perfil local sin sincronización.

@@ -176,7 +176,10 @@ class ShellCommandTests(unittest.TestCase):
         launcher.chmod(0o755)
         (self.home / '.zshrc').write_text(
             "alias gt:st='echo mio'\n"
+            "alias -g gt:ad='echo global'\n"
             'dk_build() { echo mia; }\n'
+            "alias dk_build='echo alias-mio'\n"
+            'function gt:co { echo checkout-mio; }\n'
             f'export AXIZ_DIR={ZSH}\n'
             'source "$AXIZ_DIR/shell.zsh"\n'
         )
@@ -185,17 +188,25 @@ class ShellCommandTests(unittest.TestCase):
             'ZDOTDIR': str(self.home),
             'PATH': f'{self.bin}:/usr/bin:/bin',
         }
-        script = 'print -r -- "$aliases[gt:st]|$aliases[gt:df]|$(dk_build)|$+functions[kc_exec]"'
+        script = (
+            'source "$AXIZ_DIR/shell.zsh"\n'
+            'print -r -- "$aliases[gt:st]|$aliases[gt:df]|$(\\dk_build)|$+functions[kc_exec]|'
+            '$aliases[dk_build]|$+functions[gt:co]|$+aliases[gt:co]|$galiases[gt:ad]"'
+        )
         result = subprocess.run(
             ['zsh', '-i', '-c', script], env=env, capture_output=True, text=True, timeout=30
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('parse error', result.stderr)
         return result.stdout.strip().splitlines()[-1]
 
     def test_existing_aliases_and_functions_take_precedence(self):
-        self.assertEqual(self.interactive('aliases'), 'echo mio|git diff|mia|1')
+        self.assertEqual(
+            self.interactive('aliases'), 'echo mio|git diff|mia|1|echo alias-mio|1|0|echo global'
+        )
 
     def test_aliases_not_loaded_unless_chosen(self):
-        self.assertEqual(self.interactive(''), 'echo mio||mia|0')
+        self.assertEqual(self.interactive(''), 'echo mio||mia|0|echo alias-mio|1|0|echo global')
 
     def test_installed_dk_deep_max_runs_after_checkout_moves(self):
         checkout = self.home / 'linux-dev-terminal'

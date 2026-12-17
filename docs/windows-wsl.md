@@ -7,7 +7,7 @@ AXiZ funciona igual en Fedora nativo y en Fedora sobre WSL2 (Fedora WSL oficial,
 `install.sh` detecta WSL (por `WSL_DISTRO_NAME` o la interoperabilidad de Windows) y además:
 
 1. Instala **JetBrainsMono Nerd Font Mono** para tu usuario de Windows, sin permisos de administrador, con `config/windows/install-font.ps1`.
-2. Crea el perfil **Axiz Dev (nombre de la distribución)** en Windows Terminal mediante un [fragmento JSON](https://learn.microsoft.com/windows/terminal/json-fragment-extensions). No lee ni reescribe `settings.json` y no cambia el perfil predeterminado.
+2. Crea el perfil **Axiz Dev (nombre de la distribución)** en Windows Terminal si falta su fragmento. Al reinstalar, conserva el fragmento existente y deja la plantilla actual en el respaldo. El archivo `settings.json` y el perfil predeterminado se conservan. [Fragmentos JSON de Windows Terminal](https://learn.microsoft.com/windows/terminal/json-fragment-extensions)
 3. Registra los esquemas de color de los tres temas (`Axiz Dark`, `Catppuccin Mocha`, `Tokyo Night`).
 
 Requiere la interoperabilidad de WSL con Windows (`powershell.exe` accesible) y `wslpath`. Con `--skip-windows` no se modifica Windows: el fragmento queda en el respaldo para aplicarlo a mano.

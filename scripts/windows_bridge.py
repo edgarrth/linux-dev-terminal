@@ -17,7 +17,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import uuid
 
 CONFIG = Path(__file__).resolve().parents[1] / 'config/windows'
@@ -25,7 +24,6 @@ CONFIG = Path(__file__).resolve().parents[1] / 'config/windows'
 FRAGMENT_FOLDER = 'FedoraWslDev'
 GUID_NAMESPACE = uuid.UUID('f65ddb7e-706b-4499-8a50-40313caf510a')
 FONT_FAMILY = 'JetBrainsMono Nerd Font Mono'
-_NO_EXPECTATION = object()
 
 
 def load_json(name):
@@ -64,7 +62,7 @@ def make_fragment(distro, username):
     return {'profiles': [profile], 'schemes': schemes}
 
 
-def atomic_write(path, data, expected=_NO_EXPECTATION):
+def atomic_write(path, data, *, replace=True):
     """Escribe mediante un temporal hermano; nunca deja un archivo a medio escribir."""
     path = Path(path)
     if path.is_symlink():
@@ -76,13 +74,14 @@ def atomic_write(path, data, expected=_NO_EXPECTATION):
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        if expected is not _NO_EXPECTATION:
-            current = path.read_bytes() if path.exists() else None
-            if current != expected:
-                raise RuntimeError(
-                    'El fragmento cambio durante la instalacion; se conserva sin modificar.'
-                )
-        os.replace(temporary, path)
+        if replace:
+            os.replace(temporary, path)
+        else:
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                return False
+        return True
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -123,6 +122,20 @@ def terminal_detected(local_appdata):
     )
 
 
+def has_profile(path, guid):
+    if path.is_symlink() or not path.is_file():
+        return False
+    try:
+        fragment = json.loads(path.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return False
+    profiles = fragment.get('profiles') if isinstance(fragment, dict) else None
+    return isinstance(profiles, list) and any(
+        isinstance(profile, dict) and str(profile.get('guid')).casefold() == guid.casefold()
+        for profile in profiles
+    )
+
+
 def install_fragment(args, backup_dir):
     fragment = make_fragment(args.distro, args.user)
     data = (json.dumps(fragment, ensure_ascii=False, indent=4) + '\n').encode('utf-8')
@@ -159,24 +172,19 @@ def install_fragment(args, backup_dir):
                 / FRAGMENT_FOLDER
                 / (profile['guid'].strip('{}') + '.json')
             )
-            if target.is_symlink():
-                raise RuntimeError('El fragmento destino es un enlace simbolico; se conserva.')
-            previous = target.read_bytes() if target.exists() else None
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise RuntimeError('El fragmento destino no es un archivo regular; se conserva.')
+            manual_target = target.with_name(manual_file.name)
+            if not target.exists() and has_profile(manual_target, profile['guid']):
+                target = manual_target
             receipt['fragment_path'] = str(target)
-            if previous != data:
-                if previous is not None:
-                    previous_file = (
-                        backup_dir / f'windows-terminal-fragment.previous-{time.time_ns()}.json'
-                    )
-                    with previous_file.open('xb') as stream:
-                        stream.write(previous)
-                    receipt['previous_backup'] = str(previous_file)
-                    receipt['previous_sha256'] = hashlib.sha256(previous).hexdigest()
-                atomic_write(target, data, expected=previous)
-                receipt['changed'] = True
+            if not target.exists():
+                receipt['changed'] = atomic_write(target, data, replace=False)
             receipt['status'] = 'installed'
             receipt['message'] = (
                 f'Perfil preparado. Abre Windows Terminal y selecciona {profile["name"]}.'
+                if receipt['changed']
+                else f'Se conserva el perfil existente {profile["name"]}.'
             )
             if not receipt['terminal_detected']:
                 receipt['message'] += (
@@ -209,10 +217,12 @@ def install_font(args, backup_dir):
         'AXIZ_WINDOWS_CONFIG': base64.b64encode(json.dumps(payload).encode()).decode(),
         'WSLENV': ':'.join(shared + ['AXIZ_WINDOWS_CONFIG']),
     }
+    script = (CONFIG / 'install-font.ps1').read_text(encoding='utf-8')
+    # Windows PowerShell puede dejar bloques multilínea sin ejecutar con -Command -.
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
     with (backup_dir / 'windows-font-install.log').open('wb') as log:
         subprocess.run(
-            [args.powershell, '-NoProfile', '-NonInteractive', '-Command', '-'],
-            input=(CONFIG / 'install-font.ps1').read_bytes(),
+            [args.powershell, '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
             env=env,
             stdout=log,
             stderr=subprocess.STDOUT,

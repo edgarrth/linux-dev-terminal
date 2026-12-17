@@ -1,4 +1,4 @@
-# Se ejecuta con powershell.exe -NoProfile -NonInteractive -Command - (desde windows_bridge.py).
+# windows_bridge.py ejecuta este script completo con powershell.exe -EncodedCommand.
 # AXIZ_WINDOWS_CONFIG: JSON UTF-8 en base64 con font_dir y backup_dir (rutas de Windows).
 # No solicita permisos de administrador ni cambia la ExecutionPolicy.
 $ErrorActionPreference = 'Stop'

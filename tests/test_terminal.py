@@ -1,5 +1,6 @@
 """Offline tests: no writes outside temporary directories, no real sudo or Windows."""
 
+import base64
 import hashlib
 import io
 import json
@@ -10,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -109,6 +111,10 @@ class TerminalTests(unittest.TestCase):
                 self.assertEqual(doc, {'banner': False, 'aliases': choice})
         self.assertTrue(user.read_text().startswith('# mis preferencias\n'))
         self.assertEqual(oct(user.stat().st_mode & 0o777), '0o600')
+        prior = 'banner = false\naliases = false # mi elección\n'
+        user.write_text(prior)
+        linux.set_preference(self.config, 'aliases', False)
+        self.assertEqual(user.read_text(), prior)
         # Por defecto (settings.toml) los alias no se cargan: son opcionales.
         settings = tomllib.loads((ROOT / 'config/axiz/settings.toml').read_text())
         self.assertFalse(settings['aliases'])
@@ -184,19 +190,41 @@ class TerminalTests(unittest.TestCase):
         rollback.restore_windows(self.backup)
         self.assertFalse(path.exists())
 
-    def test_windows_previous_profile_restored(self):
+    def test_windows_keeps_an_edited_profile(self):
         appdata = self.root / 'AppData'
         appdata.mkdir()
         args = ['--distro', 'Fedora', '--user', 'testuser', '--local-appdata', str(appdata)]
         first = self.run_bridge(*args, '--backup-dir', str(self.backup))
         path = Path(first['fragment_path'])
-        prior = b'{"profiles": [], "schemes": []}\n'
+        settings = appdata / 'Microsoft/Windows Terminal/settings.json'
+        personal_settings = b'{"defaultProfile": "personal", "profiles": []}\n'
+        settings.write_bytes(personal_settings)
+        profile = json.loads(path.read_bytes())
+        profile['profiles'][0]['font']['size'] = 20
+        prior = json.dumps(profile).encode()
         path.write_bytes(prior)
         second_backup = self.root / 'backup2'
         second = self.run_bridge(*args, '--backup-dir', str(second_backup))
-        self.assertTrue(second['changed'])
+        self.assertFalse(second['changed'])
+        self.assertEqual(path.read_bytes(), prior)
+        self.assertEqual(settings.read_bytes(), personal_settings)
         rollback.restore_windows(second_backup)
         self.assertEqual(path.read_bytes(), prior)
+
+    def test_windows_reuses_a_manually_copied_fragment(self):
+        appdata = self.root / 'AppData'
+        fragment_dir = appdata / 'Microsoft/Windows Terminal/Fragments' / win.FRAGMENT_FOLDER
+        fragment_dir.mkdir(parents=True)
+        args = ['--distro', 'Fedora', '--user', 'testuser']
+        manual = self.run_bridge('--manual-only', *args, '--backup-dir', str(self.backup))
+        path = fragment_dir / Path(manual['manual_file']).name
+        path.write_bytes(Path(manual['manual_file']).read_bytes())
+        receipt = self.run_bridge(
+            '--local-appdata', str(appdata), *args, '--backup-dir', str(self.root / 'backup2')
+        )
+        self.assertFalse(receipt['changed'])
+        self.assertEqual(receipt['fragment_path'], str(path))
+        self.assertEqual(list(fragment_dir.iterdir()), [path])
 
     def test_windows_manual_mode(self):
         receipt = self.run_bridge(
@@ -211,6 +239,36 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(receipt['status'], 'manual')
         self.assertTrue(Path(receipt['manual_file']).is_file())
         self.assertIsNone(receipt['fragment_path'])
+
+    def test_windows_font_passes_the_complete_script_to_powershell(self):
+        receipt_dir = self.backup / 'windows-fonts'
+        receipt_dir.mkdir(parents=True)
+        (receipt_dir / 'complete.json').write_text(
+            json.dumps(
+                {
+                    'status': 'installed',
+                    'font_family': win.FONT_FAMILY,
+                    'font_count': 4,
+                    'files': [{'verified': True}] * 4,
+                }
+            ),
+            encoding='utf-8',
+        )
+        args = SimpleNamespace(powershell='powershell.exe', font_dir=self.root / 'fonts')
+        with (
+            patch.object(win, 'wslpath', return_value='C:/axiz-test'),
+            patch.object(win.subprocess, 'run') as run,
+        ):
+            self.assertEqual(win.install_font(args, self.backup), 0)
+
+        command = run.call_args.args[0]
+        self.assertEqual(
+            command[:-1], ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand']
+        )
+        self.assertEqual(
+            base64.b64decode(command[-1]).decode('utf-16-le'),
+            (win.CONFIG / 'install-font.ps1').read_text(encoding='utf-8'),
+        )
 
     def test_starship_rollback_new(self):
         path = self.root / '.local/bin/starship'
@@ -271,6 +329,42 @@ class TerminalTests(unittest.TestCase):
             (folder / 'repo-version').write_text('1.0.0')
         pending = rollback.pending(self.root / 'new', self.root / 'legacy', self.root / 'missing')
         self.assertEqual([p.name for p in pending], ['c', 'b', 'a'])
+
+
+class PackageTests(unittest.TestCase):
+    def test_install_packages_only_passes_missing_packages_to_dnf(self):
+        script = '''
+            source "$1"
+            AX_BASE_PACKAGES=(base-present base-missing)
+            AX_EXTRA_PACKAGES=(extra-present extra-missing)
+            AX_MINIMAL=0 AX_WITH_CLIENTS=0
+            installed=(base-present extra-present)
+            info() { :; }
+            warn() { :; }
+            curl() { :; }
+            rpm() { [[ " ${installed[*]} " == *" ${!#} "* ]]; }
+            sudo() {
+              [[ $1 == dnf && $2 == install ]] || return 1
+              shift 2
+              printf '%s\\n' "$*"
+              for package in "$@"; do
+                if [[ $package != -* ]]; then
+                  installed+=("$package")
+                fi
+              done
+            }
+            install_packages
+            install_packages
+        '''
+        result = subprocess.run(
+            ['bash', '-eu', '-c', script, '_', str(ROOT / 'scripts/packages.sh')],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(
+            result.stdout.splitlines(), ['-y base-missing', '-y --skip-unavailable extra-missing']
+        )
 
 
 def platform(function, os_release, env=None):

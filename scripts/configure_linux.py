@@ -123,6 +123,8 @@ def set_preference(config_dir, key, value):
     path = config_dir / 'axiz/user.toml'
     path = path.resolve() if path.exists() else path
     text = path.read_text(encoding='utf-8') if path.is_file() else ''
+    if tomllib.loads(text).get(key) is value:
+        return
     line = f'{key} = {"true" if value else "false"}'
     pattern = rf'(?m)^[ \t]*{re.escape(key)}[ \t]*=.*$'
     if re.search(pattern, text):

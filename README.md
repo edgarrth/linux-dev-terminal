@@ -57,7 +57,7 @@ Qué instala:
 - **Desde la release oficial, con SHA-256 fijado** en [`config/versions.sh`](config/versions.sh): Starship, la Nerd Font y, si DNF no las ofrece, LazyGit, Lazydocker y Yazi.
 - **No instala** Docker Engine, runtimes de lenguajes, servidores de bases de datos, Ollama/vLLM, modelos ni los agentes de programación. Tampoco herramientas que no están en Fedora, como Stern, k6, Hurl, websocat, Terraform o mongosh. `axiz doctor` las lista como *externas*.
 
-Antes de modificar un archivo, el instalador lo respalda. Repetirlo actualiza la configuración sin duplicarla.
+El instalador pasa a DNF solo los paquetes que faltan. Al repetirlo, actualiza los archivos de AXiZ que cambiaron, los respalda antes de escribir y conserva un solo bloque de AXiZ en `.zshrc`.
 
 ### Desde una release
 
@@ -133,7 +133,7 @@ Se añaden `ll`, `la` y `lt` (eza), `bat` y `z`/`zi` (zoxide) sin reemplazar tus
 
 #### Alias de terminal
 
-Son opcionales: el instalador pregunta al inicio si quieres activarlos (por defecto, no) y guarda la respuesta como `aliases = true|false` en `user.toml`. Al reinstalar se conserva tu elección; `--aliases` o `--no-aliases` la cambian, o puedes editar `user.toml` y abrir una Zsh nueva. Si ya tienes un alias o una función con el mismo nombre (por ejemplo, en `~/.zshrc`), se conserva el tuyo.
+El instalador pregunta al inicio si quieres activar los alias y guarda la respuesta como `aliases = true|false` en `user.toml`. Al reinstalar se conserva tu elección. `--full` y `--aliases` los activan, y `--no-aliases` los desactiva. También puedes editar `user.toml` y abrir una Zsh nueva. Si ya tienes un alias o una función con el mismo nombre (por ejemplo, en `~/.zshrc`), se conserva el tuyo.
 
 | Prefijo | Herramienta | Ejemplos |
 | --- | --- | --- |

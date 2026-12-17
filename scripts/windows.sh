@@ -19,7 +19,7 @@ configure_windows() {
   fi
   if /usr/bin/python3 "$bridge" fragment "${target[@]}" --distro "${AX_DISTRO:-Fedora}" \
     --user "$AX_USER" --backup-dir "$AX_BACKUP" >/dev/null; then
-    AX_WINDOWS_STATUS='perfil Axiz Dev creado'
+    AX_WINDOWS_STATUS='perfil Axiz Dev disponible'
     [[ ${target[0]} == --powershell ]] || AX_WINDOWS_STATUS='fragmento preparado para instalacion manual'
   else
     warn 'No se pudo aplicar el perfil a Windows Terminal; se guardo el fragmento JSON para instalarlo manualmente.'
